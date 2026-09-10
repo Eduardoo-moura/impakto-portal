@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "migrar:sqlite": "node scripts/migrar-sqlite.mjs",
     "build:verificar": "node scripts/build-verificar.mjs",
-    "db:aplicar": "node scripts/aplicar-sql.mjs"
+    "db:aplicar": "node scripts/aplicar-sql.mjs",
+    "vercel:env": "node scripts/vercel-env.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
