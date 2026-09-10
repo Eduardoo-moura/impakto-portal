@@ -1,0 +1,24 @@
+# Configuracao do Supabase CLI.
+# Uso: npx supabase link --project-ref <ref> && npx supabase db push
+project_id = "impakto-portal"
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+# O porteiro faz login com login + senha; nao ha confirmacao por e-mail.
+enable_signup = false
+enable_confirmations = false
+
+[auth.email]
+enable_signup = false
+enable_confirmations = false
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 2000

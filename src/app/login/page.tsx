@@ -1,0 +1,60 @@
+import { FormularioLogin } from "./FormularioLogin";
+import { Aviso } from "@/components/ui/Aviso";
+import { AlternarTema } from "@/components/AlternarTema";
+import { Logo } from "@/components/Logo";
+
+export const metadata = { title: "Entrar — IMPAKTO" };
+
+export default async function PaginaLogin({
+  searchParams,
+}: {
+  searchParams: Promise<{ proximo?: string; erro?: string }>;
+}) {
+  const { proximo, erro } = await searchParams;
+
+  return (
+    // Fundo claro: a marca e azul-marinho sobre transparente e so aparece
+    // inteira assim - dispensa a caixa branca que a protegia no fundo azul.
+    <main className="flex min-h-screen items-center justify-center bg-fundo p-4">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center text-center">
+          {/* A arte ja traz o nome. Sem os arquivos, o texto entra no lugar. */}
+          <Logo
+            className="h-28"
+            alternativa={
+              <span className="text-3xl font-black tracking-tight text-marca-contraste">
+                IMPAKTO
+              </span>
+            }
+          />
+          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.3em] text-texto-suave">
+            Portal do Sistema
+          </p>
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-borda bg-superficie shadow-lg">
+          {/* filete amarelo da marca, o mesmo acento da barra do sistema */}
+          <div className="h-1 w-full bg-marca-amarelo" />
+
+          <div className="p-6">
+            {erro === "inativo" ? (
+              <Aviso tom="erro" className="mb-4">
+                Este usuario esta inativo. Procure o administrador.
+              </Aviso>
+            ) : null}
+
+            <FormularioLogin proximo={proximo || "/portal"} />
+          </div>
+        </div>
+
+        <div className="mt-6 flex justify-center">
+          <AlternarTema />
+        </div>
+
+        <p className="mt-4 text-center text-xs text-texto-suave">
+          Acesso restrito. Toda entrada e registrada na trilha de auditoria.
+        </p>
+      </div>
+    </main>
+  );
+}

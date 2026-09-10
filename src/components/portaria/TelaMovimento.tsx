@@ -1,0 +1,387 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabaseNavegador } from "@/lib/supabase/client";
+import { registrarEntrada, registrarSaida, type DadosEntrada } from "@/lib/portaria/acoes";
+import { marcarChegada } from "@/lib/agendamento/acoes";
+import { consultarMotorista } from "@/lib/motoristas/acoes";
+import type { ConsultaMotorista, MotoristaCadastrado } from "@/lib/motoristas/api";
+import { DIAS_PENDENCIA_NA_GRADE, FUSO_PORTARIA } from "@/lib/portaria/constantes";
+import { normalizarDocumento, normalizarPlaca } from "@/lib/portaria/mascaras";
+import { Aviso } from "@/components/ui/Aviso";
+import { FormularioEntrada, type Preenchimento } from "./FormularioEntrada";
+import { ParecerCadastro } from "./ParecerCadastro";
+import { DetalheAcesso } from "./DetalheAcesso";
+import { GradeMovimento } from "./GradeMovimento";
+import { GradeHistorico } from "./GradeHistorico";
+import { PainelMercadorias } from "./PainelMercadorias";
+import type { LinhaGrade, LinhaHistorico, MercadoriaRow } from "@/lib/tipos/database";
+
+interface UltimaVisita {
+  documento?: string;
+  nome?: string;
+  celular?: string;
+  placa?: string;
+  tipo_veiculo?: string;
+  empresa?: string;
+  prestador?: boolean | null;
+  agregado?: boolean | null;
+  acompanhantes?: { documento: string | null; nome: string }[];
+}
+
+const simNao = (v: boolean | null | undefined): "SIM" | "NAO" | "" =>
+  v === true ? "SIM" : v === false ? "NAO" : "";
+
+/** Visita vinda da agenda, para abrir a entrada ja preenchida. */
+export interface VisitaAgendada {
+  id: number;
+  nome: string;
+  documento: string;
+  celular: string;
+  empresa: string;
+  anfitriao: string | null;
+}
+
+/**
+ * Tela principal da portaria. Equivale ao Frm_Veiculo: entrada, busca, saida,
+ * grade do dia, historico e o painel de mercadorias.
+ *
+ * A grade se atualiza por push (Supabase Realtime). O desktop recarregava tudo
+ * a cada 5 s com varredura completa da tabela - nao replicar (PROJETO-WEB 10).
+ */
+export function TelaMovimento({
+  gradeInicial,
+  mercadoriasIniciais,
+  tipos,
+  visitaAgendada = null,
+}: {
+  gradeInicial: LinhaGrade[];
+  mercadoriasIniciais: MercadoriaRow[];
+  tipos: string[];
+  visitaAgendada?: VisitaAgendada | null;
+}) {
+  const supabase = supabaseNavegador();
+  const router = useRouter();
+
+  const [grade, setGrade] = useState(gradeInicial);
+  const [mercadorias, setMercadorias] = useState(mercadoriasIniciais);
+  const [atualizando, setAtualizando] = useState(false);
+
+  const [historico, setHistorico] = useState<LinhaHistorico[]>([]);
+  const [alvoHistorico, setAlvoHistorico] = useState<string | null>(null);
+  const [carregandoHistorico, setCarregandoHistorico] = useState(false);
+
+  const [preenchimento, setPreenchimento] = useState<Preenchimento | null>(
+    visitaAgendada
+      ? {
+          token: 1,
+          dados: {
+            nome: visitaAgendada.nome,
+            documento: visitaAgendada.documento,
+            celular: visitaAgendada.celular,
+            empresa: visitaAgendada.empresa,
+            acompanhantes: [{ documento: "", nome: "" }],
+          },
+        }
+      : null,
+  );
+  const [aviso, setAviso] = useState<{ tom: "info" | "erro" | "sucesso"; texto: string } | null>(
+    null,
+  );
+  const token = useRef(visitaAgendada ? 1 : 0);
+  /** Parecer do cadastro externo de motoristas para a busca em tela. */
+  const [parecer, setParecer] = useState<ConsultaMotorista | null>(null);
+  /** Registro aberto no painel lateral (duplo clique na grade). */
+  const [detalheId, setDetalheId] = useState<number | null>(null);
+
+  // ---------------------------------------------------------------- leituras
+  const recarregarGrade = useCallback(async () => {
+    setAtualizando(true);
+    const { data, error } = await supabase.rpc("portaria_grade", {
+      p_dias: DIAS_PENDENCIA_NA_GRADE,
+      p_fuso: FUSO_PORTARIA,
+    });
+    if (!error && data) setGrade(data as LinhaGrade[]);
+    setAtualizando(false);
+  }, [supabase]);
+
+  const recarregarMercadorias = useCallback(async () => {
+    const { data } = await supabase
+      .from("portaria_mercadoria")
+      .select("*")
+      .is("entregue_em", null)
+      .order("chegada_em", { ascending: false })
+      .limit(200);
+    if (data) setMercadorias(data as MercadoriaRow[]);
+  }, [supabase]);
+
+  // ---------------------------------------------------- push em vez de timer
+  useEffect(() => {
+    const canal = supabase
+      .channel("portaria-movimento")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "portaria_acesso" },
+        () => void recarregarGrade(),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "portaria_mercadoria" },
+        () => void recarregarMercadorias(),
+      )
+      .subscribe();
+
+    // Rede da guarita pode cair. Rede de seguranca folgada, so para o caso de
+    // o canal morrer sem avisar - nao e o mecanismo principal.
+    const intervalo = window.setInterval(() => void recarregarGrade(), 120_000);
+
+    return () => {
+      window.clearInterval(intervalo);
+      void supabase.removeChannel(canal);
+    };
+  }, [supabase, recarregarGrade, recarregarMercadorias]);
+
+  // ------------------------------------------------------------------ buscas
+  const carregarHistorico = useCallback(
+    async (placa: string | null, documento: string | null) => {
+      setCarregandoHistorico(true);
+      const { data } = await supabase.rpc("portaria_historico", {
+        p_placa: placa,
+        p_documento: documento,
+        p_limite: 50,
+      });
+      setHistorico((data ?? []) as LinhaHistorico[]);
+      setCarregandoHistorico(false);
+    },
+    [supabase],
+  );
+
+  /**
+   * Preenche a tela juntando as duas fontes.
+   *
+   * A ultima visita e a base: so ela tem empresa, prestador, agregado e
+   * ajudantes. Por cima entra o cadastro externo nos campos que sao dele por
+   * origem - nome, CPF, celular, placa e modelo saem do documento oficial, e
+   * nao do que alguem digitou no portao meses atras.
+   *
+   * Do veiculo aproveitamos o MODELO, nao "marca modelo": os tipos da portaria
+   * sao modelos (HR, DAILY, DUCATO, SPRINTER), e concatenar a marca criaria um
+   * tipo novo para cada montadora.
+   */
+  const preencher = (
+    v: UltimaVisita | null,
+    cadastro: MotoristaCadastrado | null,
+    manterPlaca: boolean,
+  ) => {
+    if (!v && !cadastro) return;
+    token.current += 1;
+
+    const placaDoCadastro = cadastro?.placa ?? "";
+    const placa = placaDoCadastro || v?.placa || "";
+
+    setPreenchimento({
+      token: token.current,
+      dados: {
+        documento: cadastro?.cpf || v?.documento || "",
+        nome: cadastro?.nome || v?.nome || "",
+        celular: cadastro?.celular || v?.celular || "",
+        // busca por placa NAO reescreve a placa (ja esta digitada)
+        ...(manterPlaca ? {} : { placa }),
+        tipoVeiculo: cadastro?.modelo || v?.tipo_veiculo || "",
+        // estes o cadastro externo nao tem: vem da visita anterior
+        empresa: v?.empresa ?? "",
+        prestador: simNao(v?.prestador),
+        agregado: simNao(v?.agregado),
+        acompanhantes:
+          v?.acompanhantes && v.acompanhantes.length > 0
+            ? v.acompanhantes.map((a) => ({ documento: a.documento ?? "", nome: a.nome ?? "" }))
+            : [{ documento: "", nome: "" }],
+      },
+    });
+  };
+
+  /** Mensagem que diz de ONDE vieram os dados que apareceram na tela. */
+  const avisarOrigem = (
+    achouLocal: boolean,
+    cadastro: MotoristaCadastrado | null,
+    alvo: "placa" | "documento",
+  ) => {
+    if (achouLocal && cadastro) {
+      setAviso({
+        tom: "sucesso",
+        texto: "Visita anterior e cadastro de motorista encontrados — campos preenchidos.",
+      });
+    } else if (cadastro) {
+      setAviso({
+        tom: "sucesso",
+        texto: `${cadastro.nome} encontrado no cadastro de motoristas — campos preenchidos.`,
+      });
+    } else if (achouLocal) {
+      setAviso({ tom: "sucesso", texto: "Registro encontrado — dados pre-preenchidos." });
+    } else {
+      setAviso({
+        tom: "info",
+        texto:
+          alvo === "placa"
+            ? "Placa nao encontrada. Primeira visita deste veiculo."
+            : "Documento nao encontrado. Primeira visita desta pessoa.",
+      });
+    }
+  };
+
+  const buscarPlaca = async (placa: string) => {
+    const norm = normalizarPlaca(placa);
+    if (!norm) {
+      setAviso({ tom: "erro", texto: "Informe a placa para pesquisar." });
+      return;
+    }
+    setAlvoHistorico(norm);
+    void carregarHistorico(norm, null);
+
+    // as duas fontes em paralelo: uma nao espera a outra
+    const [{ data }, consulta] = await Promise.all([
+      supabase.rpc("portaria_ultima_visita", { p_placa: norm, p_documento: null }),
+      consultarMotorista({ placa: norm }),
+    ]);
+
+    setParecer(consulta);
+    preencher((data as UltimaVisita) ?? null, consulta.motorista, true);
+    avisarOrigem(!!data, consulta.motorista, "placa");
+  };
+
+  const buscarDocumento = async (documento: string) => {
+    const norm = normalizarDocumento(documento);
+    if (!norm) {
+      setAviso({ tom: "erro", texto: "Informe o RG/CPF para pesquisar." });
+      return;
+    }
+    setAlvoHistorico(norm);
+    void carregarHistorico(null, norm);
+
+    // busca normalizada: corrige o comportamento do desktop, que comparava o
+    // texto exato e nao achava os documentos gravados com pontuacao (4.4)
+    const [{ data }, consulta] = await Promise.all([
+      supabase.rpc("portaria_ultima_visita", { p_placa: null, p_documento: norm }),
+      consultarMotorista({ documento: norm }),
+    ]);
+
+    setParecer(consulta);
+    preencher((data as UltimaVisita) ?? null, consulta.motorista, false);
+    avisarOrigem(!!data, consulta.motorista, "documento");
+  };
+
+  // ---------------------------------------------------------------- escritas
+  const salvar = async (dados: DadosEntrada) => {
+    const r = await registrarEntrada(dados);
+    if (!r.ok) return { ok: false, erro: r.erro };
+
+    setAlvoHistorico(null);
+    setHistorico([]);
+    setParecer(null);
+
+    // Veio da agenda: a mesma gravacao que cria o acesso da baixa na visita e
+    // amarra os dois registros. Se a baixa falhar, a entrada continua valendo -
+    // a agenda e apoio, nao pode derrubar o registro do portao. Mas a falha
+    // PRECISA aparecer: baixa que falha calada deixa a visita eternamente
+    // "aguardando" e ninguem descobre ate alguem estranhar a agenda.
+    if (visitaAgendada) {
+      const baixa = await marcarChegada(visitaAgendada.id, r.dados?.id);
+
+      if (baixa.ok || baixa.jaRegistrado) {
+        setAviso({
+          tom: "sucesso",
+          texto: `Entrada registrada e baixa dada na agenda de ${visitaAgendada.nome}.`,
+        });
+      } else {
+        setAviso({
+          tom: "erro",
+          texto:
+            `A entrada foi registrada, mas a baixa na agenda falhou: ${baixa.erro ?? "motivo desconhecido"}. ` +
+            "Va em Agenda e use SO CHEGADA para dar baixa nesta visita.",
+        });
+      }
+
+      // solta o ?agendamento= da URL: sem isso, a proxima entrada digitada
+      // nesta mesma tela tentaria dar baixa na visita de novo
+      router.replace("/portaria");
+    } else {
+      setAviso(null);
+    }
+
+    await recarregarGrade();
+    return { ok: true, erro: undefined };
+  };
+
+  const darSaida = async (
+    id: number,
+    forcar: boolean,
+    ajuste?: { saidaEm?: string; motivo?: string },
+  ) => {
+    const r = await registrarSaida(id, forcar, ajuste);
+    if (r.ok) await recarregarGrade();
+    return { ok: r.ok, conflito: r.conflito, erro: r.erro };
+  };
+
+  return (
+    <main className="mx-auto grid w-full max-w-[1800px] grid-cols-1 gap-4 p-4 xl:grid-cols-[minmax(420px,560px)_1fr]">
+      <div className="flex flex-col gap-4">
+        {visitaAgendada ? (
+          <Aviso tom="atencao">
+            <strong>Visita agendada: {visitaAgendada.nome}</strong>
+            {visitaAgendada.anfitriao ? ` — vai falar com ${visitaAgendada.anfitriao}` : null}.
+            <br />
+            Confira os dados e clique em <strong>SALVAR ENTRADA</strong>. A baixa na agenda só
+            acontece quando a entrada for gravada.
+          </Aviso>
+        ) : null}
+
+        {aviso ? <Aviso tom={aviso.tom}>{aviso.texto}</Aviso> : null}
+
+        <ParecerCadastro consulta={parecer} />
+
+        <FormularioEntrada
+          tipos={tipos}
+          onSalvar={salvar}
+          onBuscarPlaca={buscarPlaca}
+          onBuscarDocumento={buscarDocumento}
+          preenchimento={preenchimento}
+        />
+
+        <PainelMercadorias pendentes={mercadorias} />
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <GradeMovimento
+          linhas={grade}
+          atualizando={atualizando}
+          onAtualizar={() => void recarregarGrade()}
+          onSaida={darSaida}
+          onAbrirDetalhe={(linha) => setDetalheId(linha.id)}
+          onSelecionarHistorico={(linha) => {
+            const placa = normalizarPlaca(linha.placa);
+            const doc = normalizarDocumento(linha.documento);
+            setAlvoHistorico(placa || doc);
+            void carregarHistorico(placa || null, placa ? null : doc);
+          }}
+        />
+
+        <GradeHistorico
+          alvo={alvoHistorico}
+          linhas={historico}
+          carregando={carregandoHistorico}
+        />
+      </div>
+
+      <DetalheAcesso
+        acessoId={detalheId}
+        onFechar={() => setDetalheId(null)}
+        onSaida={async (id, ajuste) => {
+          const r = await darSaida(id, false, ajuste);
+          if (r.ok) setDetalheId(null);
+          return { ok: r.ok, erro: r.erro };
+        }}
+      />
+    </main>
+  );
+}

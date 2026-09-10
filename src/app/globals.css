@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+/* Modo escuro por classe no <html>, escolhido pelo usuario e guardado no
+   navegador. Nao usamos prefers-color-scheme sozinho: o porteiro do turno da
+   noite quer decidir, e a guarita tem iluminacao propria. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------------------
+   Tokens semanticos. As cores nao aparecem soltas nos componentes: tudo passa
+   por um token, e o tema escuro so troca o valor do token.
+   --------------------------------------------------------------------------- */
+@theme {
+  /* superficies e texto (valores claros; o bloco .dark abaixo inverte) */
+  --color-fundo: #f1f3f7;
+  --color-superficie: #ffffff;
+  --color-superficie-2: #f8fafc;
+  --color-superficie-3: #eef1f6;
+  --color-superficie-4: #dde3ec;
+
+  --color-borda: #e2e8f0;
+  --color-borda-forte: #cbd5e1;
+
+  --color-texto: #16202e;
+  --color-texto-2: #3f4d5f;
+  --color-texto-suave: #64748b;
+  --color-texto-fraco: #94a3b8;
+
+  /* marca - 500/600/700/900 sao fixos: vivem sobre fundo colorido com texto
+     branco, e funcionam igual nos dois temas */
+  --color-marca-50: #eef4ff;
+  --color-marca-100: #d9e6ff;
+  --color-marca-500: #2c5cc5;
+  --color-marca-600: #1f47a3;
+  --color-marca-700: #17377f;
+  --color-marca-900: #0d1f4d;
+
+  /* tints da marca: estes SIM mudam no escuro */
+  /* amarelo da elipse da logo - vira o acento da barra clara */
+  --color-marca-amarelo: #f7e04b;
+
+  --color-marca-tenue: #eef4ff;
+  --color-marca-tenue-2: #cfe0ff;
+  --color-marca-contraste: #17377f;
+  --color-marca-link: #1f47a3;
+
+  /* tons de aviso */
+  --color-erro-tenue: #fef2f2;
+  --color-erro-borda: #fca5a5;
+  --color-erro-texto: #991b1b;
+
+  --color-ok-tenue: #ecfdf5;
+  --color-ok-borda: #6ee7b7;
+  --color-ok-texto: #047857;
+
+  --color-atencao-tenue: #fffbeb;
+  --color-atencao-borda: #fcd34d;
+  --color-atencao-texto: #92400e;
+
+  /* cores com significado operacional, herdadas do desktop (14.5) */
+  --color-invalido: #ffcdcd;
+  --cor-pendencia-fundo: #fff2cc;
+  --cor-pendencia-texto: #7c5e00;
+  --cor-pendencia-forte: #bf8f00;
+  --cor-entregue-fundo: #c6efce;
+  --cor-entregue-texto: #006100;
+  --cor-selecao-fundo: #1f47a3;
+  --cor-selecao-texto: #ffffff;
+
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ---------------------------------------------------------------------------
+   Tema escuro. So troca valores - nenhum componente precisa saber que existe.
+   --------------------------------------------------------------------------- */
+.dark {
+  --color-fundo: #0d1219;
+  --color-superficie: #151d28;
+  --color-superficie-2: #1b2530;
+  --color-superficie-3: #22303f;
+  --color-superficie-4: #2d3c4e;
+
+  --color-borda: #26323f;
+  --color-borda-forte: #3a4a5d;
+
+  --color-texto: #e6edf5;
+  --color-texto-2: #c2cddb;
+  --color-texto-suave: #94a5b8;
+  --color-texto-fraco: #6d7f93;
+
+  --color-marca-500: #4d7fe0;
+  --color-marca-600: #3467d1;
+  --color-marca-700: #142a5e;
+  --color-marca-900: #0a1636;
+
+  --color-marca-amarelo: #d8c33f;
+
+  --color-marca-tenue: #17233a;
+  --color-marca-tenue-2: #24385c;
+  --color-marca-contraste: #b8d0ff;
+  --color-marca-link: #7fa9f7;
+
+  --color-erro-tenue: #2e1416;
+  --color-erro-borda: #7f2a2a;
+  --color-erro-texto: #fca5a5;
+
+  --color-ok-tenue: #0e2a20;
+  --color-ok-borda: #1f6b4e;
+  --color-ok-texto: #6ee7b7;
+
+  --color-atencao-tenue: #2d2209;
+  --color-atencao-borda: #7a5b13;
+  --color-atencao-texto: #fbd77a;
+
+  /* No escuro as cores de operacao invertem fundo e texto: a linha continua
+     ambar/verde e legivel, sem virar um facho de luz no meio da grade. */
+  --color-invalido: #46191c;
+  --cor-pendencia-fundo: #3b2f0c;
+  --cor-pendencia-texto: #f5d67f;
+  --cor-pendencia-forte: #8a6a10;
+  --cor-entregue-fundo: #12351f;
+  --cor-entregue-texto: #86e0a3;
+  --cor-selecao-fundo: #2b5bbf;
+  --cor-selecao-texto: #ffffff;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-fundo);
+  color: var(--color-texto);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* O sistema e operado com pressa, muitas vezes so com teclado. Foco visivel
+   em tudo (PROJETO-WEB 4.10 / 10). */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-marca-500);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+/* Tudo em maiusculas, como no desktop (AplicarMaiusculas). */
+.caixa-alta {
+  text-transform: uppercase;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+   Linhas de grade com significado. Classe em vez de estilo inline, para o tema
+   escuro alcancar tambem a grade.
+   --------------------------------------------------------------------------- */
+.linha-pendencia {
+  background: var(--cor-pendencia-fundo);
+  color: var(--cor-pendencia-texto);
+}
+
+.linha-pendencia-selecionada {
+  background: var(--cor-pendencia-forte);
+  color: #fff;
+}
+
+.linha-selecionada {
+  background: var(--cor-selecao-fundo);
+  color: var(--cor-selecao-texto);
+}
+
+.linha-entregue {
+  background: var(--cor-entregue-fundo);
+  color: var(--cor-entregue-texto);
+}
+
+.amostra-pendencia {
+  background: var(--cor-pendencia-fundo);
+  border: 1px solid var(--cor-pendencia-texto);
+}
+
+@media print {
+  .sem-impressao {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}
