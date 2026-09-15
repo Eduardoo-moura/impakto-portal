@@ -86,7 +86,7 @@ for (const nome of DA_APLICACAO) {
     if (r.status === 0) {
       ok++;
       console.log(`  ok       ${nome} · ${ambiente}`);
-    } else if (/already exists/i.test(saida)) {
+    } else if (/already exists|already been added/i.test(saida)) {
       jaExistiam++;
       console.log(`  ja existe ${nome} · ${ambiente}  (remova com: npx vercel env rm ${nome} ${ambiente})`);
     } else {
