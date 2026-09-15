@@ -13,6 +13,7 @@ import { formatarCelular, formatarDocumento, maiusculas } from "@/lib/portaria/m
 import { FUSO_PORTARIA } from "@/lib/portaria/constantes";
 import { Campo } from "@/components/ui/Campo";
 import { Aviso } from "@/components/ui/Aviso";
+import { urlDaFoto } from "@/lib/portaria/fotoMotorista";
 
 /** Motivos comuns, para o porteiro nao ter de escrever com pressa. */
 const MOTIVOS = [
@@ -69,10 +70,12 @@ interface AcessoCompleto {
   legado_id: number | null;
   criado_em: string;
   acompanhantes: Acompanhante[];
+  /** A foto que valia quando a pessoa entrou - nao a de hoje. */
+  foto: { caminho: string; criado_em: string } | null;
 }
 
 const COLUNAS =
-  "id, nome_snapshot, documento_snapshot, celular_snapshot, placa_snapshot, tipo_veiculo_snapshot, empresa_snapshot, prestador, agregado, entrada_em, saida_em, usuario_entrada_login, usuario_saida_login, origem, legado_id, criado_em, acompanhantes:portaria_acesso_acompanhante(nome_snapshot, documento_snapshot, ordem)";
+  "id, nome_snapshot, documento_snapshot, celular_snapshot, placa_snapshot, tipo_veiculo_snapshot, empresa_snapshot, prestador, agregado, entrada_em, saida_em, usuario_entrada_login, usuario_saida_login, origem, legado_id, criado_em, acompanhantes:portaria_acesso_acompanhante(nome_snapshot, documento_snapshot, ordem), foto:portaria_pessoa_foto!pessoa_foto_id(caminho, criado_em)";
 
 const simNao = (v: boolean | null) =>
   v === null ? "não informado" : v ? "SIM" : "NÃO";
@@ -132,6 +135,7 @@ export function DetalheAcesso({
   const [motivo, setMotivo] = useState("");
   const [erroSaida, setErroSaida] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
+  const [urlFoto, setUrlFoto] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     if (acessoId === null) return;
@@ -141,12 +145,15 @@ export function DetalheAcesso({
       .select(COLUNAS)
       .eq("id", acessoId)
       .maybeSingle();
-    setAcesso((data as unknown as AcessoCompleto) ?? null);
+    const registro = (data as unknown as AcessoCompleto) ?? null;
+    setAcesso(registro);
+    setUrlFoto(registro?.foto ? await urlDaFoto(registro.foto.caminho) : null);
     setCarregando(false);
   }, [supabase, acessoId]);
 
   useEffect(() => {
     setAcesso(null);
+    setUrlFoto(null);
     setAjustando(false);
     setMotivo("");
     setErroSaida(null);
@@ -287,6 +294,28 @@ export function DetalheAcesso({
               </Bloco>
 
               <Bloco titulo="Motorista">
+                <Linha
+                  rotulo="Foto"
+                  valor={
+                    urlFoto && acesso.foto ? (
+                      <a
+                        href={urlFoto}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`Foto registrada em ${formatarDataHoraSegundos(acesso.foto.criado_em)}`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={urlFoto}
+                          alt={`Foto de ${acesso.nome_snapshot}`}
+                          className="h-24 w-24 rounded-md border border-borda object-cover"
+                        />
+                      </a>
+                    ) : (
+                      "sem foto"
+                    )
+                  }
+                />
                 <Linha rotulo="Nome" valor={acesso.nome_snapshot} />
                 <Linha
                   rotulo="RG / CPF"

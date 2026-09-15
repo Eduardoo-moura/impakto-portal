@@ -34,10 +34,10 @@ export const FUSO_PORTARIA = process.env.NEXT_PUBLIC_FUSO_PORTARIA || "America/S
 export const DOMINIO_LOGIN =
   process.env.NEXT_PUBLIC_DOMINIO_LOGIN || "portaria.impakto.local";
 
-/** Bucket privado das fotos de mercadoria. */
+/** Bucket privado das fotos: `mercadorias/<id>/` e `pessoas/<id>/`. */
 export const BUCKET_FOTOS = "portaria-fotos";
 
-/** Maior lado da foto depois da compressao, e a qualidade do JPEG. */
+/** Maior lado da foto depois da compressao, e a qualidade do WebP (0 a 1). */
 export const FOTO_LADO_MAXIMO = 1600;
 export const FOTO_QUALIDADE = 0.8;
 

@@ -6,6 +6,7 @@ import { supabaseNavegador } from "@/lib/supabase/client";
 import { registrarEntrada, registrarSaida, type DadosEntrada } from "@/lib/portaria/acoes";
 import { marcarChegada } from "@/lib/agendamento/acoes";
 import { consultarMotorista } from "@/lib/motoristas/acoes";
+import { enviarFotoMotorista, type FotoEscolhida } from "@/lib/portaria/fotoMotorista";
 import type { ConsultaMotorista, MotoristaCadastrado } from "@/lib/motoristas/api";
 import { DIAS_PENDENCIA_NA_GRADE, FUSO_PORTARIA } from "@/lib/portaria/constantes";
 import { normalizarDocumento, normalizarPlaca } from "@/lib/portaria/mascaras";
@@ -272,13 +273,39 @@ export function TelaMovimento({
   };
 
   // ---------------------------------------------------------------- escritas
-  const salvar = async (dados: DadosEntrada) => {
+  const salvar = async (dados: DadosEntrada, foto: FotoEscolhida | null) => {
     const r = await registrarEntrada(dados);
     if (!r.ok) return { ok: false, erro: r.erro };
 
     setAlvoHistorico(null);
     setHistorico([]);
     setParecer(null);
+
+    // Foto do motorista: mesmo principio da baixa na agenda, logo abaixo. A
+    // entrada ja esta gravada e continua valendo; se a foto falhar, a falha
+    // aparece - senao o porteiro so descobre na proxima visita que o cadastro
+    // ficou sem rosto.
+    const avisos: string[] = [];
+    let falhou = false;
+
+    if (foto) {
+      const envio =
+        r.dados?.pessoaId != null
+          ? await enviarFotoMotorista({
+              pessoaId: r.dados.pessoaId,
+              acessoId: r.dados.id,
+              foto,
+            })
+          : { ok: false, erro: "o cadastro da pessoa nao foi localizado" };
+
+      if (!envio.ok) {
+        falhou = true;
+        avisos.push(
+          `A entrada foi registrada, mas a foto do motorista nao foi salva: ${envio.erro ?? "motivo desconhecido"}. ` +
+            "Tire a foto de novo na proxima entrada.",
+        );
+      }
+    }
 
     // Veio da agenda: a mesma gravacao que cria o acesso da baixa na visita e
     // amarra os dois registros. Se a baixa falhar, a entrada continua valendo -
@@ -289,25 +316,23 @@ export function TelaMovimento({
       const baixa = await marcarChegada(visitaAgendada.id, r.dados?.id);
 
       if (baixa.ok || baixa.jaRegistrado) {
-        setAviso({
-          tom: "sucesso",
-          texto: `Entrada registrada e baixa dada na agenda de ${visitaAgendada.nome}.`,
-        });
+        avisos.unshift(`Entrada registrada e baixa dada na agenda de ${visitaAgendada.nome}.`);
       } else {
-        setAviso({
-          tom: "erro",
-          texto:
-            `A entrada foi registrada, mas a baixa na agenda falhou: ${baixa.erro ?? "motivo desconhecido"}. ` +
+        falhou = true;
+        avisos.unshift(
+          `A entrada foi registrada, mas a baixa na agenda falhou: ${baixa.erro ?? "motivo desconhecido"}. ` +
             "Va em Agenda e use SO CHEGADA para dar baixa nesta visita.",
-        });
+        );
       }
 
       // solta o ?agendamento= da URL: sem isso, a proxima entrada digitada
       // nesta mesma tela tentaria dar baixa na visita de novo
       router.replace("/portaria");
-    } else {
-      setAviso(null);
     }
+
+    setAviso(
+      avisos.length > 0 ? { tom: falhou ? "erro" : "sucesso", texto: avisos.join(" ") } : null,
+    );
 
     await recarregarGrade();
     return { ok: true, erro: undefined };

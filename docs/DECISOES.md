@@ -165,6 +165,62 @@ Escolhas que precisaram de julgamento:
   conversão para o fuso da portaria é explícita. Quem agenda de casa, de outro fuso, ainda está
   marcando uma visita que acontece no portão.
 
+## 14. Foto do motorista: no cadastro, e a entrada aponta
+
+A portaria confere o rosto de quem entra. No formulário de entrada, a foto vem da webcam do
+balcão ou de um arquivo anexado, e a do cadastro aparece assim que o documento é reconhecido.
+
+- **A foto é do cadastro da pessoa, não de cada acesso.** O mesmo motorista volta toda semana.
+  Fotografar a cada entrada gastaria perto de 18 MB/dia de Storage para guardar o mesmo rosto, e
+  o 1 GB do plano free acabaria em cerca de dois meses.
+- **Mas o acesso continua sendo documento histórico (PROJETO-WEB 6.3).** Foto nova não substitui
+  a antiga: é linha nova em `portaria_pessoa_foto`, e cada acesso grava em `pessoa_foto_id` a
+  foto que valia quando a pessoa entrou. Sem isso, o registro do ano passado passaria a mostrar o
+  rosto de hoje. O vínculo é um gatilho em `portaria_acesso`, para valer em qualquer inserção.
+- **Por isso a foto não tem UPDATE nem DELETE.** A foto de mercadoria se apaga (migration 0009)
+  porque nada aponta para ela; esta é referenciada pelos acessos. Foto errada se corrige tirando
+  outra, que passa a ser a vigente.
+- **É opcional.** Webcam quebrada, permissão negada ou sistema aberto pelo IP da rede — onde o
+  navegador não libera a câmera, por não ser HTTPS — não podem parar o portão. ANEXAR fica sempre
+  ao lado da webcam.
+- **A foto não derruba a entrada.** Ela sobe depois que o acesso existe, porque pessoa nova só
+  ganha id dentro da gravação. Se o envio falhar, a entrada continua valendo e a falha aparece na
+  tela, como na baixa da agenda (§13).
+- **Rosto é dado pessoal (LGPD).** Mesmo bucket privado das mercadorias, sempre por URL assinada
+  de curta duração. O prazo de retenção da lacuna 2, abaixo, precisa cobrir as fotos também.
+
+## 15. Fotos em WebP, inclusive no iPhone
+
+As fotos de mercadoria e de motorista são gravadas em WebP: na mesma qualidade visual, ocupam
+menos que JPEG, o que estica o 1 GB de Storage do plano free.
+
+- **Safari nunca codificou WebP no canvas.** No Mac e no iPhone, pedir WebP ao `toBlob` devolve
+  PNG, sem erro nenhum. O tipo do arquivo gerado é conferido; se não veio WebP, a codificação usa o
+  libwebp em WebAssembly (`@jsquash/webp`), carregado só nesse caso. Isso importa porque a foto do
+  pacote é tirada no celular, pelo QR do balcão.
+- **Duas exceções ficam fora do WebP, de propósito.** A imagem que o navegador não consegue abrir
+  (HEIC anexado no Windows, por exemplo) sobe como veio; e, se o WebAssembly não carregar, a foto
+  sobe em JPEG reduzido. Foto em outro formato é melhor que foto perdida.
+- **A captura da webcam é PNG**, sem perda. A única compressão com perda é a do envio.
+- **Fotos gravadas antes continuam como estão.** O formato não muda nada na exibição.
+
+## 16. Sugestões solicitadas: botão flutuante, resposta do administrador
+
+Toda tela logada tem o botão **💡 Sugestão** no canto inferior esquerdo — na portaria, só o ícone, em cima do
+farol da API de motoristas. Quem sugere acompanha as próprias sugestões e a resposta no mesmo
+botão; o administrador da plataforma trata tudo em `/admin/sugestoes`.
+
+- **O X esconde o botão até o próximo login**, não para sempre. A marca guardada é o horário do
+  login atual: entrar de novo ou trocar de turno traz o botão de volta.
+- **O banco decide o autor e a situação inicial.** Um gatilho grava quem está logado e força
+  `NOVA`; o grant por coluna só deixa o autor gravar módulo, página e texto, e o administrador só
+  muda situação e resposta. Ninguém reescreve o texto de ninguém.
+- **Exclusão (0015).** O administrador exclui qualquer sugestão. Quem escreveu exclui a própria
+  só enquanto ela está Nova e ninguém da administração mexeu nela — depois disso, a resposta não
+  some sem rastro.
+- **O setor sai da URL** (primeiro trecho: portaria, compras, portal…), sem pedir para a pessoa
+  escolher. A query string é descartada: filtro de relatório pode carregar nome ou documento.
+
 ## Lacunas que precisam de decisão do usuário
 
 Herdadas do §13 do PROJETO-WEB, atualizadas para esta implementação:

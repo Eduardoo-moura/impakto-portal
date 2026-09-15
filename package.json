@@ -14,6 +14,7 @@
     "vercel:env": "node scripts/vercel-env.mjs"
   },
   "dependencies": {
+    "@jsquash/webp": "^1.5.0",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.58.0",
     "jspdf": "^3.0.1",

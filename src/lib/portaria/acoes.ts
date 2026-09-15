@@ -47,7 +47,9 @@ function mensagemDeErro(erro: unknown, padrao: string): string {
  * inclusive a placa (PROJETO-WEB 4.3). A validacao roda aqui e de novo no
  * banco: o cliente nunca e a unica barreira.
  */
-export async function registrarEntrada(dados: DadosEntrada): Promise<Resultado<{ id: number }>> {
+export async function registrarEntrada(
+  dados: DadosEntrada,
+): Promise<Resultado<{ id: number; pessoaId: number | null }>> {
   await exigirDepartamento("portaria");
 
   const nome = normalizarTexto(dados.nome);
@@ -90,8 +92,18 @@ export async function registrarEntrada(dados: DadosEntrada): Promise<Resultado<{
 
   if (error) return { ok: false, erro: mensagemDeErro(error, "Nao foi possivel gravar a entrada.") };
 
+  const id = Number(data);
+
+  // A foto do motorista sobe depois, do navegador, para `pessoas/<pessoa_id>/`.
+  // Pessoa nova so ganha id dentro da funcao acima, entao ele volta daqui.
+  const { data: acesso } = await supabase
+    .from("portaria_acesso")
+    .select("pessoa_id")
+    .eq("id", id)
+    .maybeSingle();
+
   revalidatePath("/portaria");
-  return { ok: true, dados: { id: Number(data) } };
+  return { ok: true, dados: { id, pessoaId: acesso?.pessoa_id ?? null } };
 }
 
 export interface AjusteDeSaida {

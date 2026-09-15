@@ -11,6 +11,8 @@ type Timestamp = string;
 export type PapelDepartamento = "admin" | "operador";
 export type TipoDocumento = "CPF" | "RG" | "OUTRO";
 export type TipoAuditoria = "ACESSO" | "VEICULO" | "MERCADORIA" | "USUARIO";
+export type OrigemFotoPessoa = "WEBCAM" | "ARQUIVO";
+export type SituacaoSugestao = "NOVA" | "EM_ANALISE" | "FEITA" | "RECUSADA";
 
 export type DepartmentRow = {
   id: string;
@@ -66,6 +68,8 @@ export type AcessoRow = {
   origem: "WEB" | "MIGRACAO_DESKTOP";
   legado_id: number | null;
   criado_em: Timestamp;
+  /** Foto do cadastro que valia quando a pessoa entrou (0013). */
+  pessoa_foto_id: number | null;
 }
 
 export type AcompanhanteRow = {
@@ -188,6 +192,19 @@ export type MercadoriaFotoRow = {
   criado_em: Timestamp;
 };
 
+export type PessoaFotoRow = {
+  id: number;
+  pessoa_id: number;
+  caminho: string;
+  origem: OrigemFotoPessoa;
+  bytes: number | null;
+  largura: number | null;
+  altura: number | null;
+  usuario_id: string | null;
+  usuario_login: string | null;
+  criado_em: Timestamp;
+};
+
 export type SituacaoAgendamento = "AGENDADO" | "CHEGOU" | "CANCELADO" | "NAO_COMPARECEU";
 
 export type AgendamentoRow = {
@@ -263,6 +280,23 @@ export type ApiChaveRow = {
   revogada_por_login: string | null;
 };
 
+export type SugestaoRow = {
+  id: number;
+  autor_id: string;
+  autor_login: string | null;
+  autor_nome: string | null;
+  /** Primeiro trecho da URL onde foi aberta: portaria, compras, portal, admin. */
+  modulo: string;
+  pagina: string | null;
+  texto: string;
+  situacao: SituacaoSugestao;
+  resposta: string | null;
+  respondida_em: Timestamp | null;
+  respondida_por_login: string | null;
+  criado_em: Timestamp;
+  atualizado_em: Timestamp;
+};
+
 type Tabela<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
   Row: Row;
   Insert: Insert;
@@ -284,6 +318,8 @@ export type Database = {
       portaria_acesso_acompanhante: Tabela<AcompanhanteRow>;
       portaria_mercadoria: Tabela<MercadoriaRow>;
       portaria_mercadoria_foto: Tabela<MercadoriaFotoRow>;
+      portaria_pessoa_foto: Tabela<PessoaFotoRow>;
+      sugestao: Tabela<SugestaoRow>;
       portaria_auditoria: Tabela<AuditoriaRow>;
       api_chave: Tabela<ApiChaveRow>;
       agendamento: Tabela<AgendamentoRow>;
@@ -319,6 +355,18 @@ export type Database = {
       };
       portaria_mercadoria_desfazer_entrega: { Args: { p_id: number }; Returns: undefined };
       portaria_resumo: { Args: { p_fuso?: string }; Returns: Json };
+      portaria_pessoa_foto_registrar: {
+        Args: {
+          p_pessoa_id: number;
+          p_caminho: string;
+          p_origem: OrigemFotoPessoa;
+          p_bytes?: number | null;
+          p_largura?: number | null;
+          p_altura?: number | null;
+          p_acesso_id?: number | null;
+        };
+        Returns: number;
+      };
       has_department: { Args: { p_slug: string }; Returns: boolean };
       is_department_admin: { Args: { p_slug: string }; Returns: boolean };
       is_platform_admin: { Args: Record<string, never>; Returns: boolean };

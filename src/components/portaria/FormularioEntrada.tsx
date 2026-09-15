@@ -20,6 +20,8 @@ import {
 import { MAX_ACOMPANHANTES, OPCOES_SIM_NAO } from "@/lib/portaria/constantes";
 import { beep } from "@/lib/portaria/som";
 import type { DadosEntrada } from "@/lib/portaria/acoes";
+import type { FotoEscolhida } from "@/lib/portaria/fotoMotorista";
+import { FotoMotorista } from "./FotoMotorista";
 
 export interface EstadoEntrada {
   documento: string;
@@ -66,7 +68,10 @@ export function FormularioEntrada({
   ocupado,
 }: {
   tipos: string[];
-  onSalvar: (dados: DadosEntrada) => Promise<{ ok: boolean; erro?: string }>;
+  onSalvar: (
+    dados: DadosEntrada,
+    foto: FotoEscolhida | null,
+  ) => Promise<{ ok: boolean; erro?: string }>;
   onBuscarPlaca: (placa: string) => void;
   onBuscarDocumento: (documento: string) => void;
   preenchimento?: Preenchimento | null;
@@ -77,6 +82,11 @@ export function FormularioEntrada({
   const [confirmarDocumento, setConfirmarDocumento] = useState(false);
   const [balaoDocumento, setBalaoDocumento] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  /**
+   * Foto nova do motorista, ainda so na tela. Fica fora do rascunho: o arquivo
+   * nao cabe com folga no sessionStorage, e um F5 so pede outra foto.
+   */
+  const [foto, setFoto] = useState<FotoEscolhida | null>(null);
   const suspeitoAnterior = useRef(false);
   const refDocumento = useRef<HTMLInputElement>(null);
 
@@ -181,17 +191,20 @@ export function FormularioEntrada({
   const gravar = async () => {
     setSalvando(true);
     setMensagem(null);
-    const resultado = await onSalvar({
-      documento: form.documento,
-      nome: form.nome,
-      celular: form.celular,
-      placa: form.placa,
-      tipoVeiculo: form.tipoVeiculo,
-      empresa: form.empresa,
-      prestador: form.prestador,
-      agregado: form.agregado,
-      acompanhantes: form.acompanhantes,
-    });
+    const resultado = await onSalvar(
+      {
+        documento: form.documento,
+        nome: form.nome,
+        celular: form.celular,
+        placa: form.placa,
+        tipoVeiculo: form.tipoVeiculo,
+        empresa: form.empresa,
+        prestador: form.prestador,
+        agregado: form.agregado,
+        acompanhantes: form.acompanhantes,
+      },
+      foto,
+    );
     setSalvando(false);
 
     if (!resultado.ok) {
@@ -199,6 +212,7 @@ export function FormularioEntrada({
       return;
     }
     setForm(ENTRADA_VAZIA);
+    setFoto(null);
     setMensagem({ tom: "sucesso", texto: "CADASTRADO!" });
     refDocumento.current?.focus();
   };
@@ -229,6 +243,7 @@ export function FormularioEntrada({
           tamanho="pequeno"
           onClick={() => {
             setForm(ENTRADA_VAZIA);
+            setFoto(null);
             setMensagem(null);
           }}
         >
@@ -249,6 +264,7 @@ export function FormularioEntrada({
             Motorista
           </legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FotoMotorista documento={form.documento} foto={foto} onAlterar={setFoto} />
             <Campo
               ref={refDocumento}
               rotulo="RG / CPF *"

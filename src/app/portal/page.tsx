@@ -3,6 +3,7 @@ import { exigirSessao, nomeExibicao } from "@/lib/auth/sessao";
 import { BarraSuperior } from "@/components/BarraSuperior";
 import { Aviso } from "@/components/ui/Aviso";
 import { Icone } from "@/components/Icone";
+import { contarSugestoesNovas } from "@/lib/sugestoes/dados";
 
 export const metadata = { title: "Portal — IMPAKTO" };
 
@@ -16,6 +17,7 @@ export default async function PaginaPortal({
 }) {
   const { negado } = await searchParams;
   const sessao = await exigirSessao();
+  const novas = sessao.perfil?.is_platform_admin ? await contarSugestoesNovas() : 0;
 
   return (
     <div className="min-h-screen">
@@ -53,6 +55,29 @@ export default async function PaginaPortal({
               </span>
               <span className="block text-sm text-marca-contraste">
                 Criar usuario e escolher em quais setores ele entra, com o nivel em cada um.
+              </span>
+            </span>
+            <span className="ml-auto shrink-0 text-sm font-bold text-marca-link">Abrir →</span>
+          </Link>
+        ) : null}
+
+        {sessao.perfil?.is_platform_admin ? (
+          <Link
+            href="/admin/sugestoes"
+            className="mb-6 flex items-center gap-4 rounded-xl border border-borda bg-superficie p-4 transition hover:border-marca-500 hover:bg-superficie-2"
+          >
+            <span
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-marca-tenue text-xl"
+              aria-hidden
+            >
+              💡
+            </span>
+            <span className="min-w-0">
+              <span className="block text-base font-bold text-texto">Sugestoes solicitadas</span>
+              <span className="block text-sm text-texto-2">
+                {novas > 0
+                  ? `${novas} sugestao(oes) nova(s) esperando resposta.`
+                  : "Nenhuma sugestao nova."}
               </span>
             </span>
             <span className="ml-auto shrink-0 text-sm font-bold text-marca-link">Abrir →</span>

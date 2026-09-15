@@ -5,8 +5,14 @@ import { FOTO_LADO_MAXIMO, FOTO_QUALIDADE } from "./constantes";
  *
  * Celular moderno tira foto de 4 a 8 MB. Na rede da guarita isso e uma espera
  * longa e, no plano free do Supabase, 1 GB acaba em duas centenas de fotos.
- * Reduzido para 1600 px no maior lado e JPEG 0.8, o mesmo volume fica em torno
- * de 200 KB - o suficiente para ler etiqueta e enxergar avaria.
+ * Reduzida para 1600 px no maior lado e gravada em WebP 0.8, fica com algumas
+ * centenas de KB - o suficiente para ler etiqueta, enxergar avaria e conferir
+ * rosto. WebP porque, na mesma qualidade visual, ocupa menos que JPEG.
+ *
+ * Safari (Mac e iPhone) nunca codificou WebP no canvas: pede-se WebP e ele
+ * devolve PNG, calado, sem erro. Por isso o tipo do blob e conferido, e nesse
+ * caso a codificacao cai para o libwebp em WebAssembly (@jsquash/webp),
+ * carregado so quando precisa - Chrome, Edge e Firefox nunca baixam o WASM.
  *
  * NUNCA lanca. Se o navegador nao souber decodificar a imagem - HEIC de iPhone
  * antigo, formato exotico, `createImageBitmap` ausente - devolve o arquivo
@@ -36,6 +42,25 @@ function extensaoDe(tipo: string, nome: string): string {
   if (EXTENSOES[tipo]) return EXTENSOES[tipo];
   const doNome = nome.split(".").pop()?.toLowerCase();
   return doNome && doNome.length <= 5 ? doNome : "bin";
+}
+
+function blobDoCanvas(
+  tela: HTMLCanvasElement,
+  tipo: string,
+  qualidade: number,
+): Promise<Blob | null> {
+  return new Promise((resolve) => tela.toBlob(resolve, tipo, qualidade));
+}
+
+/** libwebp em WebAssembly, para o navegador que nao codifica WebP sozinho. */
+async function webpPorWasm(pixels: ImageData, qualidade: number): Promise<Blob | null> {
+  try {
+    const { encode } = await import("@jsquash/webp");
+    const bytes = await encode(pixels, { quality: Math.round(qualidade * 100) });
+    return new Blob([bytes], { type: "image/webp" });
+  } catch {
+    return null;
+  }
 }
 
 export async function comprimirImagem(
@@ -78,18 +103,37 @@ export async function comprimirImagem(
 
     ctx.drawImage(bitmap, 0, 0, largura, altura);
 
-    const arquivo = await new Promise<Blob | null>((resolve) =>
-      tela.toBlob(resolve, "image/jpeg", qualidade),
-    );
-    if (!arquivo) return semTratamento();
+    const nativo = await blobDoCanvas(tela, "image/webp", qualidade);
+    // conferir o TIPO, nao so a existencia: o Safari entrega PNG no lugar
+    const arquivo =
+      nativo?.type === "image/webp"
+        ? nativo
+        : await webpPorWasm(ctx.getImageData(0, 0, largura, altura), qualidade);
+
+    if (arquivo) {
+      return {
+        arquivo,
+        tipo: "image/webp",
+        extensao: "webp",
+        largura,
+        altura,
+        bytes: arquivo.size,
+        original: false,
+      };
+    }
+
+    // O WASM nao carregou (rede caiu no meio, navegador sem WebAssembly). JPEG
+    // reduzido ainda e muito melhor que o original de 5 MB na rede da guarita.
+    const jpeg = await blobDoCanvas(tela, "image/jpeg", qualidade);
+    if (!jpeg) return semTratamento();
 
     return {
-      arquivo,
+      arquivo: jpeg,
       tipo: "image/jpeg",
       extensao: "jpg",
       largura,
       altura,
-      bytes: arquivo.size,
+      bytes: jpeg.size,
       original: false,
     };
   } catch {
