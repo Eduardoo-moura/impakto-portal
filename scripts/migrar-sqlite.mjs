@@ -344,6 +344,21 @@ async function principal() {
       if (acomp.length) acompanhantesPorLegado.push({ legadoId: l.ID, acomp });
     }
 
+    // Rodar de novo, para trazer o que o desktop gravou depois: o acesso tem
+    // legado_id unico e nao duplica, mas acompanhante, mercadoria e auditoria
+    // nao tem essa trava. Por isso se anota aqui o que JA existe, antes de
+    // inserir qualquer coisa.
+    const acompanhantesExistentes = Number(
+      (await cliente.query("select count(*)::int n from portaria_acesso_acompanhante")).rows[0].n,
+    );
+    const acessosExistentes = new Set(
+      (
+        await cliente.query(
+          "select legado_id from portaria_acesso where legado_id is not null",
+        )
+      ).rows.map((r) => Number(r.legado_id)),
+    );
+
     await inserirLote(
       cliente,
       "insert into portaria_acesso (pessoa_id, veiculo_id, empresa_id, nome_snapshot," +
@@ -363,6 +378,8 @@ async function principal() {
     // --- acompanhantes ------------------------------------------------------
     const linhasAcomp = [];
     for (const { legadoId, acomp } of acompanhantesPorLegado) {
+      // sem chave de conflito na tabela: so entra ajudante de acesso novo
+      if (acessosExistentes.has(Number(legadoId))) continue;
       const acessoId = mapaAcesso.get(String(legadoId));
       if (!acessoId) continue;
       acomp.forEach((a, i) =>
@@ -376,9 +393,70 @@ async function principal() {
       linhasAcomp,
     );
 
+    // --- saidas dadas no desktop DEPOIS de uma migracao anterior -------------
+    //
+    // O acesso ja existe e o `on conflict do nothing` nao atualiza nada, entao
+    // a baixa que o desktop deu depois so chega por aqui. Saida ja gravada NAO
+    // e sobrescrita: se divergir, vira pendencia para alguem olhar - pode ser
+    // baixa dada pelo sistema web, e sobrescrever apagaria quem a registrou.
+    const jaNoBanco = new Map(
+      (
+        await cliente.query(
+          "select legado_id, entrada_em, saida_em from portaria_acesso where legado_id is not null",
+        )
+      ).rows.map((r) => [Number(r.legado_id), r]),
+    );
+
+    const saidasNovas = [];
+    for (const l of acessosLegado) {
+      const atual = jaNoBanco.get(Number(l.ID));
+      if (!atual) continue;
+      const saida = parseSaida(l.SAIDA);
+      if (!saida) continue;
+
+      const entrada = atual.entrada_em ? new Date(atual.entrada_em) : null;
+      if (entrada && saida < entrada) {
+        anotar("saida-anterior-a-entrada", `Veiculo.ID=${l.ID} saida=${l.SAIDA}`);
+        continue;
+      }
+      if (!atual.saida_em) {
+        saidasNovas.push([l.ID, saida.toISOString()]);
+      } else if (Math.abs(new Date(atual.saida_em).getTime() - saida.getTime()) > 60_000) {
+        anotar(
+          "saida-diferente-da-gravada",
+          `Veiculo.ID=${l.ID} desktop=${l.SAIDA} sistema=${new Date(atual.saida_em).toISOString()}`,
+        );
+      }
+    }
+
+    for (let i = 0; i < saidasNovas.length; i += LOTE) {
+      const fatia = saidasNovas.slice(i, i + LOTE);
+      let n = 0;
+      const valores = fatia.map(() => `($${++n}::bigint, $${++n}::timestamptz)`).join(",");
+      await cliente.query(
+        `update portaria_acesso a set saida_em = v.saida
+           from (values ${valores}) as v(legado, saida)
+          where a.legado_id = v.legado and a.saida_em is null`,
+        fatia.flat(),
+      );
+    }
+    if (saidasNovas.length) {
+      console.log(`-> ${saidasNovas.length} saida(s) do desktop gravadas em acessos ja migrados.`);
+    }
+
     // --- mercadorias --------------------------------------------------------
+    const mercadoriasExistentes = new Set(
+      (
+        await cliente.query(
+          "select legado_id from portaria_mercadoria where legado_id is not null",
+        )
+      ).rows.map((r) => Number(r.legado_id)),
+    );
+
     const linhasMerc = [];
     for (const m of mercadoriasLegado) {
+      // a tabela nao tem chave de conflito: a trava contra duplicar e esta
+      if (mercadoriasExistentes.has(Number(m.ID))) continue;
       const chegada = parseEntrada(m.DATAHORA) ?? new Date();
       const entregue = normTexto(m.ENTREGUE) === "SIM" ? parseEntrada(m.DATAENTREGA) : null;
       const retirado = normTexto(corrigirEncoding(m.RETIRADOPOR)) || null;
@@ -413,7 +491,29 @@ async function principal() {
     );
 
     // --- auditoria ----------------------------------------------------------
-    const linhasAud = auditoriaLegado.map((a) => [
+    //
+    // Tambem sem chave de conflito. A identidade de um evento do desktop e
+    // instante + usuario + acao + registro; `maquina` separa o que veio de la
+    // do que o proprio sistema web gravou depois.
+    const auditoriaExistente = new Set(
+      (
+        await cliente.query(
+          "select em, coalesce(usuario_login, '') u, acao, coalesce(registro, '') r" +
+            " from portaria_auditoria where maquina is not null",
+        )
+      ).rows.map((r) => `${new Date(r.em).getTime()}|${r.u}|${r.acao}|${r.r}`),
+    );
+    const chaveAuditoria = (a) =>
+      [
+        (parseEntrada(a.DATAHORA) ?? new Date(0)).getTime(),
+        normTexto(a.USUARIO),
+        normTexto(a.ACAO) || "EVENTO",
+        corrigirEncoding(a.REGISTRO) || "",
+      ].join("|");
+
+    const linhasAud = auditoriaLegado
+      .filter((a) => !auditoriaExistente.has(chaveAuditoria(a)))
+      .map((a) => [
       (parseEntrada(a.DATAHORA) ?? new Date()).toISOString(),
       normTexto(a.USUARIO) || null,
       normTexto(corrigirEncoding(a.USUARIONOME)) || null,
@@ -439,7 +539,9 @@ async function principal() {
       acessos: linhasAcesso.length,
       comEntrada: linhasAcesso.filter((l) => l[9] !== null).length,
       comSaida: linhasAcesso.filter((l) => l[10] !== null).length,
-      acompanhantes: linhasAcomp.length,
+      // ajudante so entra para acesso novo: o esperado no banco e o que ja
+      // havia mais os desta rodada
+      acompanhantes: acompanhantesExistentes + linhasAcomp.length,
       veiculos: veiculos.size,
       pessoas: pessoas.size,
     };
@@ -461,10 +563,13 @@ async function principal() {
     if (obtido.acessos < esperado.acessos) falhas.push("acessos migrados a menos");
     if (obtido.semPessoa > 0) falhas.push("existe acesso sem pessoa_id");
     if (obtido.acompanhantes < esperado.acompanhantes) falhas.push("acompanhantes a menos");
-    if (acessosLegado.length !== linhasAcesso.length) {
-      falhas.push(
-        `${acessosLegado.length - linhasAcesso.length} linha(s) de Veiculo nao viraram acesso`,
-      );
+    // Linha sem RG/CPF nao vira acesso: pessoa_id e obrigatorio e nao ha de
+    // quem deduzir a pessoa. E o unico descarte aceito - fica listado em
+    // pendencias-migracao.json. Qualquer outra linha que suma reprova tudo.
+    const semDocumento = pendencias.filter((p) => p.categoria === "acesso-sem-pessoa").length;
+    const sumidas = acessosLegado.length - linhasAcesso.length - semDocumento;
+    if (sumidas !== 0) {
+      falhas.push(`${sumidas} linha(s) de Veiculo nao viraram acesso nem pendencia`);
     }
 
     if (pendencias.length) {
