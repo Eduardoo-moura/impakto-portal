@@ -5,16 +5,15 @@ import { Botao } from "@/components/ui/Botao";
 import { Campo, Seletor } from "@/components/ui/Campo";
 import { Cartao } from "@/components/ui/Cartao";
 import { Aviso } from "@/components/ui/Aviso";
-import { Confirmacao } from "@/components/ui/Modal";
 import {
   aplicarMascaraCelular,
-  aplicarMascaraDocumento,
+  aplicarMascaraCpf,
   aplicarMascaraPlaca,
-  conferirDocumento,
   maiusculas,
   MAX_CELULAR_FORMATADO,
-  MAX_DOCUMENTO,
-  MENSAGEM_DOCUMENTO_SUSPEITO,
+  MAX_CPF_FORMATADO,
+  situacaoCpf,
+  somenteDigitos,
   TAMANHO_PLACA,
 } from "@/lib/portaria/mascaras";
 import { MAX_ACOMPANHANTES, OPCOES_SIM_NAO } from "@/lib/portaria/constantes";
@@ -59,6 +58,27 @@ export interface Preenchimento {
   dados: Partial<EstadoEntrada>;
 }
 
+/**
+ * CPF que chega da busca vem so com digitos: pontua para ficar igual ao que se
+ * digita. O que nao e CPF puro (RG legado, com letra) fica como veio.
+ */
+function comCpfPontuado(dados: Partial<EstadoEntrada>): Partial<EstadoEntrada> {
+  const pontuar = (doc: string) =>
+    /^[\d.\-\s]*$/.test(doc) && somenteDigitos(doc).length === 11 ? aplicarMascaraCpf(doc) : doc;
+  return {
+    ...dados,
+    ...(dados.documento !== undefined ? { documento: pontuar(dados.documento) } : {}),
+    ...(dados.acompanhantes
+      ? {
+          acompanhantes: dados.acompanhantes.map((a) => ({
+            ...a,
+            documento: pontuar(a.documento),
+          })),
+        }
+      : {}),
+  };
+}
+
 export function FormularioEntrada({
   tipos,
   onSalvar,
@@ -79,15 +99,12 @@ export function FormularioEntrada({
 }) {
   const [form, setForm] = useState<EstadoEntrada>(ENTRADA_VAZIA);
   const [mensagem, setMensagem] = useState<{ tom: "erro" | "sucesso"; texto: string } | null>(null);
-  const [confirmarDocumento, setConfirmarDocumento] = useState(false);
-  const [balaoDocumento, setBalaoDocumento] = useState(false);
   const [salvando, setSalvando] = useState(false);
   /**
    * Foto nova do motorista, ainda so na tela. Fica fora do rascunho: o arquivo
    * nao cabe com folga no sessionStorage, e um F5 so pede outra foto.
    */
   const [foto, setFoto] = useState<FotoEscolhida | null>(null);
-  const suspeitoAnterior = useRef(false);
   const refDocumento = useRef<HTMLInputElement>(null);
 
   // --- rascunho ------------------------------------------------------------
@@ -119,26 +136,15 @@ export function FormularioEntrada({
   useEffect(() => {
     if (!preenchimento || preenchimento.token === tokenAplicado.current) return;
     tokenAplicado.current = preenchimento.token;
-    setForm((f) => ({ ...f, ...preenchimento.dados }));
+    setForm((f) => ({ ...f, ...comCpfPontuado(preenchimento.dados) }));
   }, [preenchimento]);
 
-  // --- documento -----------------------------------------------------------
-  const situacaoDocumento = conferirDocumento(form.documento);
-  const documentoSuspeito = situacaoDocumento === "conferir";
-
-  useEffect(() => {
-    // balao "CONFIRA O DOCUMENTO" aparece UMA vez, na transicao para invalido,
-    // e so com o campo em foco - nao pula na tela a cada tecla nem quando uma
-    // consulta preenche o campo com um documento antigo do banco (4.2).
-    const emFoco = document.activeElement === refDocumento.current;
-    if (documentoSuspeito && !suspeitoAnterior.current && emFoco) setBalaoDocumento(true);
-    if (!documentoSuspeito) setBalaoDocumento(false);
-    suspeitoAnterior.current = documentoSuspeito;
-  }, [documentoSuspeito]);
-
-  const algumDocumentoSuspeito =
-    documentoSuspeito ||
-    form.acompanhantes.some((a) => conferirDocumento(a.documento) === "conferir");
+  // --- CPF -----------------------------------------------------------------
+  // Somente CPF, e CPF invalido nao grava. Documento legado que chega pela
+  // busca (um RG antigo) aparece como veio e barra a gravacao: o porteiro pede
+  // o CPF e digita por cima.
+  const situacaoDocumento = situacaoCpf(form.documento);
+  const cpfComErro = situacaoDocumento === "invalido";
 
   // --- placa ---------------------------------------------------------------
   /**
@@ -164,8 +170,8 @@ export function FormularioEntrada({
       acompanhantes: f.acompanhantes.map((a, i) => {
         if (i !== indice) return a;
         if (campo === "nome") return { ...a, nome: maiusculas(valor) };
-        // mesma mascara do documento do motorista
-        const mascarado = aplicarMascaraDocumento(valor);
+        // mesma mascara do CPF do motorista
+        const mascarado = aplicarMascaraCpf(valor);
         if (valor.length > a.documento.length && mascarado === a.documento) beep();
         return { ...a, documento: mascarado };
       }),
@@ -222,13 +228,24 @@ export function FormularioEntrada({
       setMensagem({ tom: "erro", texto: "Informe o NOME do motorista." });
       return;
     }
-    if (!form.documento.trim()) {
-      setMensagem({ tom: "erro", texto: "Informe o RG/CPF." });
+    if (situacaoDocumento === "vazio") {
+      setMensagem({ tom: "erro", texto: "Informe o CPF do motorista." });
       return;
     }
-    // a conferencia avisa, nunca impede: confirma e grava
-    if (algumDocumentoSuspeito) {
-      setConfirmarDocumento(true);
+    if (situacaoDocumento !== "ok") {
+      setMensagem({ tom: "erro", texto: "CPF do motorista invalido. Confira os 11 digitos." });
+      return;
+    }
+    // ajudante pode ficar sem CPF; se tiver, tem de ser valido
+    const ajudanteComErro = form.acompanhantes.findIndex((a) => {
+      const sit = situacaoCpf(a.documento);
+      return sit === "incompleto" || sit === "invalido";
+    });
+    if (ajudanteComErro >= 0) {
+      setMensagem({
+        tom: "erro",
+        texto: `CPF do ajudante ${ajudanteComErro + 1} invalido. Corrija ou deixe em branco.`,
+      });
       return;
     }
     void gravar();
@@ -267,15 +284,13 @@ export function FormularioEntrada({
             <FotoMotorista documento={form.documento} foto={foto} onAlterar={setFoto} />
             <Campo
               ref={refDocumento}
-              rotulo="RG / CPF *"
+              rotulo="CPF *"
               value={form.documento}
-              suspeito={documentoSuspeito}
+              suspeito={cpfComErro}
               inputMode="numeric"
-              maxLength={MAX_DOCUMENTO}
-              onChange={(e) =>
-                digitarComMascara("documento", e.target.value, aplicarMascaraDocumento)
-              }
-              onBlur={() => setBalaoDocumento(false)}
+              maxLength={MAX_CPF_FORMATADO}
+              placeholder="000.000.000-00"
+              onChange={(e) => digitarComMascara("documento", e.target.value, aplicarMascaraCpf)}
               onKeyDown={(e) => {
                 // Enter no documento busca POR DOCUMENTO (4.10)
                 if (e.key === "Enter") {
@@ -288,16 +303,16 @@ export function FormularioEntrada({
                   type="button"
                   variante="secundario"
                   onClick={() => onBuscarDocumento(form.documento)}
-                  title="Buscar ultima visita por documento"
+                  title="Buscar ultima visita por CPF"
                 >
                   🔍
                 </Botao>
               }
               dica={
-                balaoDocumento ? (
-                  <span className="font-semibold text-erro-texto">CONFIRA O DOCUMENTO</span>
+                cpfComErro ? (
+                  <span className="font-semibold text-erro-texto">CPF INVALIDO</span>
                 ) : (
-                  "RG ou CPF: so numeros (o X final do RG e aceito)."
+                  "Somente CPF. RG nao e aceito."
                 )
               }
             />
@@ -387,15 +402,16 @@ export function FormularioEntrada({
           </legend>
           <div className="flex flex-col gap-3">
             {form.acompanhantes.map((a, i) => {
-              const suspeito = conferirDocumento(a.documento) === "conferir";
+              const suspeito = situacaoCpf(a.documento) === "invalido";
               return (
                 <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
                   <Campo
-                    rotulo={`RG / CPF ${i + 1}`}
+                    rotulo={`CPF ${i + 1}`}
                     value={a.documento}
                     suspeito={suspeito}
                     inputMode="numeric"
-                    maxLength={MAX_DOCUMENTO}
+                    maxLength={MAX_CPF_FORMATADO}
+                    placeholder="000.000.000-00"
                     onChange={(e) => alterarAcompanhante(i, "documento", e.target.value)}
                   />
                   <Campo
@@ -441,19 +457,6 @@ export function FormularioEntrada({
           {salvando ? "GRAVANDO..." : "SALVAR ENTRADA"}
         </Botao>
       </form>
-
-      <Confirmacao
-        aberto={confirmarDocumento}
-        titulo="Conferencia do documento"
-        mensagem={MENSAGEM_DOCUMENTO_SUSPEITO}
-        rotuloConfirmar="GRAVAR ASSIM MESMO"
-        rotuloCancelar="NAO"
-        onCancelar={() => setConfirmarDocumento(false)}
-        onConfirmar={() => {
-          setConfirmarDocumento(false);
-          void gravar();
-        }}
-      />
     </Cartao>
   );
 }

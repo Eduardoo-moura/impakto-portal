@@ -348,6 +348,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      portaria_excluir_acesso: {
+        Args: { p_acesso_id: number; p_motivo: string };
+        Returns: undefined;
+      };
       portaria_mercadoria_registrar: { Args: { p_dados: Json }; Returns: number };
       portaria_mercadoria_entregar: {
         Args: { p_id: number; p_retirado_por: string };

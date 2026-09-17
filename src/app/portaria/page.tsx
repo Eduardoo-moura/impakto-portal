@@ -1,6 +1,7 @@
 import { TelaMovimento } from "@/components/portaria/TelaMovimento";
 import { obterGrade, obterMercadoriasPendentes, obterTiposVeiculo } from "@/lib/portaria/dados";
 import { obterAgendamento } from "@/lib/agendamento/dados";
+import { exigirDepartamento } from "@/lib/auth/sessao";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,8 @@ export default async function PaginaMovimento({
 }) {
   const { agendamento } = await searchParams;
 
-  const [grade, mercadorias, tipos] = await Promise.all([
+  const [{ ehAdmin }, grade, mercadorias, tipos] = await Promise.all([
+    exigirDepartamento("portaria"),
     obterGrade(),
     obterMercadoriasPendentes(),
     obterTiposVeiculo(),
@@ -25,6 +27,7 @@ export default async function PaginaMovimento({
       gradeInicial={grade}
       mercadoriasIniciais={mercadorias}
       tipos={tipos.map((t) => t.nome)}
+      ehAdmin={ehAdmin}
       visitaAgendada={
         visita && visita.situacao === "AGENDADO"
           ? {

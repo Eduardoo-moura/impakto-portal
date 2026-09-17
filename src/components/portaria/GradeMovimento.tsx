@@ -101,7 +101,7 @@ export function GradeMovimento({
               <th className="px-2 py-2 text-left font-bold">Saida</th>
               <th className="px-2 py-2 text-left font-bold">Placa</th>
               <th className="px-2 py-2 text-left font-bold">Motorista</th>
-              <th className="px-2 py-2 text-left font-bold">RG/CPF</th>
+              <th className="px-2 py-2 text-left font-bold">CPF</th>
               <th className="px-2 py-2 text-left font-bold">Empresa</th>
               <th className="px-2 py-2 text-left font-bold">Tipo</th>
               <th className="px-2 py-2 text-left font-bold">Ajud.</th>

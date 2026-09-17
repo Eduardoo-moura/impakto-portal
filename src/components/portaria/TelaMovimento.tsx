@@ -3,14 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/client";
-import { registrarEntrada, registrarSaida, type DadosEntrada } from "@/lib/portaria/acoes";
+import {
+  excluirAcesso,
+  registrarEntrada,
+  registrarSaida,
+  type DadosEntrada,
+} from "@/lib/portaria/acoes";
 import { marcarChegada } from "@/lib/agendamento/acoes";
 import { consultarMotorista } from "@/lib/motoristas/acoes";
 import { enviarFotoMotorista, type FotoEscolhida } from "@/lib/portaria/fotoMotorista";
 import type { ConsultaMotorista, MotoristaCadastrado } from "@/lib/motoristas/api";
 import { DIAS_PENDENCIA_NA_GRADE, FUSO_PORTARIA } from "@/lib/portaria/constantes";
-import { normalizarDocumento, normalizarPlaca } from "@/lib/portaria/mascaras";
+import { formatarDocumento, normalizarDocumento, normalizarPlaca } from "@/lib/portaria/mascaras";
 import { Aviso } from "@/components/ui/Aviso";
+import { Botao } from "@/components/ui/Botao";
+import { Modal } from "@/components/ui/Modal";
 import { FormularioEntrada, type Preenchimento } from "./FormularioEntrada";
 import { ParecerCadastro } from "./ParecerCadastro";
 import { DetalheAcesso } from "./DetalheAcesso";
@@ -56,11 +63,14 @@ export function TelaMovimento({
   mercadoriasIniciais,
   tipos,
   visitaAgendada = null,
+  ehAdmin = false,
 }: {
   gradeInicial: LinhaGrade[];
   mercadoriasIniciais: MercadoriaRow[];
   tipos: string[];
   visitaAgendada?: VisitaAgendada | null;
+  /** Administrador do departamento ou da plataforma: pode excluir registros. */
+  ehAdmin?: boolean;
 }) {
   const supabase = supabaseNavegador();
   const router = useRouter();
@@ -95,16 +105,32 @@ export function TelaMovimento({
   const [parecer, setParecer] = useState<ConsultaMotorista | null>(null);
   /** Registro aberto no painel lateral (duplo clique na grade). */
   const [detalheId, setDetalheId] = useState<number | null>(null);
+  /** Busca que nao achou o motorista no cadastro externo: abre o pop-up. */
+  const [semCadastro, setSemCadastro] = useState<{
+    alvo: "placa" | "documento";
+    valor: string;
+  } | null>(null);
 
   // ---------------------------------------------------------------- leituras
+  // A grade recarrega por tres caminhos (push, gravacao e timer) que podem se
+  // cruzar. So a leitura mais recente escreve: senao uma resposta atrasada,
+  // pedida antes da entrada ser gravada, apagaria a linha nova da tela.
+  const ultimaLeituraGrade = useRef(0);
+
   const recarregarGrade = useCallback(async () => {
+    const leitura = ++ultimaLeituraGrade.current;
     setAtualizando(true);
-    const { data, error } = await supabase.rpc("portaria_grade", {
-      p_dias: DIAS_PENDENCIA_NA_GRADE,
-      p_fuso: FUSO_PORTARIA,
-    });
-    if (!error && data) setGrade(data as LinhaGrade[]);
-    setAtualizando(false);
+    try {
+      const { data, error } = await supabase.rpc("portaria_grade", {
+        p_dias: DIAS_PENDENCIA_NA_GRADE,
+        p_fuso: FUSO_PORTARIA,
+      });
+      if (leitura === ultimaLeituraGrade.current && !error && data) {
+        setGrade(data as LinhaGrade[]);
+      }
+    } finally {
+      if (leitura === ultimaLeituraGrade.current) setAtualizando(false);
+    }
   }, [supabase]);
 
   const recarregarMercadorias = useCallback(async () => {
@@ -231,6 +257,35 @@ export function TelaMovimento({
     }
   };
 
+  /**
+   * A consulta ao cadastro externo nao pode derrubar a busca local: se a acao
+   * do servidor falhar (rede, deploy novo com a aba antiga aberta), vale como
+   * cadastro indisponivel e a ultima visita preenche a tela do mesmo jeito.
+   */
+  const consultarSemFalhar = (dados: { placa?: string; documento?: string }) =>
+    consultarMotorista(dados).catch(
+      (): ConsultaMotorista => ({ motorista: null, indisponivel: true }),
+    );
+
+  /**
+   * Pop-up "Motorista sem cadastro" so quando as DUAS fontes responderam que
+   * nao conhecem o motorista: a API externa e o historico da portaria. Quem ja
+   * passou pelo portao tem cadastro no sistema, mesmo fora da API. Fonte que
+   * falhou (API fora do ar, erro no banco) nao conta como "nao tem".
+   */
+  const semCadastroEmLugarNenhum = (
+    consulta: ConsultaMotorista,
+    visita: unknown,
+    erroBanco: unknown,
+  ) => !consulta.indisponivel && !consulta.motorista && !erroBanco && !visita;
+
+  /** Erro do banco NAO e "nao encontrado" - dizer isso manda cadastrar de novo. */
+  const avisarFalhaDaBusca = () =>
+    setAviso({
+      tom: "erro",
+      texto: "Nao foi possivel consultar o historico agora. Tente de novo em instantes.",
+    });
+
   const buscarPlaca = async (placa: string) => {
     const norm = normalizarPlaca(placa);
     if (!norm) {
@@ -241,20 +296,24 @@ export function TelaMovimento({
     void carregarHistorico(norm, null);
 
     // as duas fontes em paralelo: uma nao espera a outra
-    const [{ data }, consulta] = await Promise.all([
+    const [{ data, error }, consulta] = await Promise.all([
       supabase.rpc("portaria_ultima_visita", { p_placa: norm, p_documento: null }),
-      consultarMotorista({ placa: norm }),
+      consultarSemFalhar({ placa: norm }),
     ]);
 
     setParecer(consulta);
+    if (semCadastroEmLugarNenhum(consulta, data, error)) {
+      setSemCadastro({ alvo: "placa", valor: norm });
+    }
     preencher((data as UltimaVisita) ?? null, consulta.motorista, true);
-    avisarOrigem(!!data, consulta.motorista, "placa");
+    if (error && !consulta.motorista) avisarFalhaDaBusca();
+    else avisarOrigem(!!data, consulta.motorista, "placa");
   };
 
   const buscarDocumento = async (documento: string) => {
     const norm = normalizarDocumento(documento);
     if (!norm) {
-      setAviso({ tom: "erro", texto: "Informe o RG/CPF para pesquisar." });
+      setAviso({ tom: "erro", texto: "Informe o CPF para pesquisar." });
       return;
     }
     setAlvoHistorico(norm);
@@ -262,20 +321,28 @@ export function TelaMovimento({
 
     // busca normalizada: corrige o comportamento do desktop, que comparava o
     // texto exato e nao achava os documentos gravados com pontuacao (4.4)
-    const [{ data }, consulta] = await Promise.all([
+    const [{ data, error }, consulta] = await Promise.all([
       supabase.rpc("portaria_ultima_visita", { p_placa: null, p_documento: norm }),
-      consultarMotorista({ documento: norm }),
+      consultarSemFalhar({ documento: norm }),
     ]);
 
     setParecer(consulta);
+    if (semCadastroEmLugarNenhum(consulta, data, error)) {
+      setSemCadastro({ alvo: "documento", valor: norm });
+    }
     preencher((data as UltimaVisita) ?? null, consulta.motorista, false);
-    avisarOrigem(!!data, consulta.motorista, "documento");
+    if (error && !consulta.motorista) avisarFalhaDaBusca();
+    else avisarOrigem(!!data, consulta.motorista, "documento");
   };
 
   // ---------------------------------------------------------------- escritas
   const salvar = async (dados: DadosEntrada, foto: FotoEscolhida | null) => {
     const r = await registrarEntrada(dados);
     if (!r.ok) return { ok: false, erro: r.erro };
+
+    // A entrada ja esta no banco: a grade atualiza agora, sem esperar a foto
+    // subir nem a baixa na agenda - o porteiro precisa ver a linha nova na hora.
+    const gradeAtualizada = recarregarGrade();
 
     setAlvoHistorico(null);
     setHistorico([]);
@@ -334,7 +401,7 @@ export function TelaMovimento({
       avisos.length > 0 ? { tom: falhou ? "erro" : "sucesso", texto: avisos.join(" ") } : null,
     );
 
-    await recarregarGrade();
+    await gradeAtualizada;
     return { ok: true, erro: undefined };
   };
 
@@ -398,6 +465,28 @@ export function TelaMovimento({
         />
       </div>
 
+      {/* Avisa, nunca impede (PROJETO-WEB 4.2): o OK fecha e a entrada segue. */}
+      <Modal
+        aberto={semCadastro !== null}
+        titulo="Motorista sem cadastro"
+        onFechar={() => setSemCadastro(null)}
+        largura="max-w-md"
+        rodape={<Botao onClick={() => setSemCadastro(null)}>OK</Botao>}
+      >
+        <div className="flex flex-col gap-2 text-sm text-texto">
+          <p className="font-bold text-atencao-texto">
+            {semCadastro?.alvo === "placa"
+              ? `Nenhum motorista cadastrado com a placa ${semCadastro.valor}.`
+              : `O CPF ${formatarDocumento(semCadastro?.valor)} nao tem cadastro de motorista.`}
+          </p>
+          <p className="text-texto-2">
+            Nao ha visita anterior na portaria nem cadastro na API de motoristas. Confira o
+            documento com o motorista. A entrada pode ser registrada normalmente — a
+            decisao de liberar e de quem esta no portao.
+          </p>
+        </div>
+      </Modal>
+
       <DetalheAcesso
         acessoId={detalheId}
         onFechar={() => setDetalheId(null)}
@@ -406,6 +495,18 @@ export function TelaMovimento({
           if (r.ok) setDetalheId(null);
           return { ok: r.ok, erro: r.erro };
         }}
+        onExcluir={
+          ehAdmin
+            ? async (id, motivo) => {
+                const r = await excluirAcesso(id, motivo);
+                if (r.ok) {
+                  setDetalheId(null);
+                  await recarregarGrade();
+                }
+                return r;
+              }
+            : undefined
+        }
       />
     </main>
   );
