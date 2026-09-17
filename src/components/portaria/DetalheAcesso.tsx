@@ -13,6 +13,7 @@ import { formatarCelular, formatarDocumento, maiusculas } from "@/lib/portaria/m
 import { FUSO_PORTARIA } from "@/lib/portaria/constantes";
 import { Campo } from "@/components/ui/Campo";
 import { Aviso } from "@/components/ui/Aviso";
+import { urlDaFoto } from "@/lib/portaria/fotoMotorista";
 
 /** Motivos comuns, para o porteiro nao ter de escrever com pressa. */
 const MOTIVOS = [
@@ -69,10 +70,12 @@ interface AcessoCompleto {
   legado_id: number | null;
   criado_em: string;
   acompanhantes: Acompanhante[];
+  /** A foto que valia quando a pessoa entrou - nao a de hoje. */
+  foto: { caminho: string; criado_em: string } | null;
 }
 
 const COLUNAS =
-  "id, nome_snapshot, documento_snapshot, celular_snapshot, placa_snapshot, tipo_veiculo_snapshot, empresa_snapshot, prestador, agregado, entrada_em, saida_em, usuario_entrada_login, usuario_saida_login, origem, legado_id, criado_em, acompanhantes:portaria_acesso_acompanhante(nome_snapshot, documento_snapshot, ordem)";
+  "id, nome_snapshot, documento_snapshot, celular_snapshot, placa_snapshot, tipo_veiculo_snapshot, empresa_snapshot, prestador, agregado, entrada_em, saida_em, usuario_entrada_login, usuario_saida_login, origem, legado_id, criado_em, acompanhantes:portaria_acesso_acompanhante(nome_snapshot, documento_snapshot, ordem), foto:portaria_pessoa_foto!pessoa_foto_id(caminho, criado_em)";
 
 const simNao = (v: boolean | null) =>
   v === null ? "não informado" : v ? "SIM" : "NÃO";
@@ -115,6 +118,7 @@ export function DetalheAcesso({
   acessoId,
   onFechar,
   onSaida,
+  onExcluir,
 }: {
   acessoId: number | null;
   onFechar: () => void;
@@ -122,6 +126,8 @@ export function DetalheAcesso({
     id: number,
     ajuste?: { saidaEm?: string; motivo?: string },
   ) => Promise<{ ok: boolean; erro?: string }> | void;
+  /** So chega aqui para o administrador: sem ela, o botao nem aparece. */
+  onExcluir?: (id: number, motivo: string) => Promise<{ ok: boolean; erro?: string }>;
 }) {
   const supabase = supabaseNavegador();
   const painel = useRef<HTMLElement>(null);
@@ -132,6 +138,9 @@ export function DetalheAcesso({
   const [motivo, setMotivo] = useState("");
   const [erroSaida, setErroSaida] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
+  const [urlFoto, setUrlFoto] = useState<string | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
+  const [motivoExclusao, setMotivoExclusao] = useState("");
 
   const carregar = useCallback(async () => {
     if (acessoId === null) return;
@@ -141,14 +150,19 @@ export function DetalheAcesso({
       .select(COLUNAS)
       .eq("id", acessoId)
       .maybeSingle();
-    setAcesso((data as unknown as AcessoCompleto) ?? null);
+    const registro = (data as unknown as AcessoCompleto) ?? null;
+    setAcesso(registro);
+    setUrlFoto(registro?.foto ? await urlDaFoto(registro.foto.caminho) : null);
     setCarregando(false);
   }, [supabase, acessoId]);
 
   useEffect(() => {
     setAcesso(null);
+    setUrlFoto(null);
     setAjustando(false);
     setMotivo("");
+    setExcluindo(false);
+    setMotivoExclusao("");
     setErroSaida(null);
     setQuando(agoraParaCampo());
     void carregar();
@@ -211,6 +225,21 @@ export function DetalheAcesso({
 
     if (r && !r.ok) {
       setErroSaida(r.erro ?? "Nao foi possivel registrar a saida.");
+      return;
+    }
+    fechar.current();
+  };
+
+  /** Exclusao definitiva. O banco confere o administrador e audita o registro inteiro. */
+  const excluir = async () => {
+    if (!acesso || !onExcluir) return;
+    setErroSaida(null);
+    setGravando(true);
+    const r = await onExcluir(acesso.id, motivoExclusao);
+    setGravando(false);
+
+    if (!r.ok) {
+      setErroSaida(r.erro ?? "Nao foi possivel excluir o registro.");
       return;
     }
     fechar.current();
@@ -287,9 +316,31 @@ export function DetalheAcesso({
               </Bloco>
 
               <Bloco titulo="Motorista">
+                <Linha
+                  rotulo="Foto"
+                  valor={
+                    urlFoto && acesso.foto ? (
+                      <a
+                        href={urlFoto}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`Foto registrada em ${formatarDataHoraSegundos(acesso.foto.criado_em)}`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={urlFoto}
+                          alt={`Foto de ${acesso.nome_snapshot}`}
+                          className="h-24 w-24 rounded-md border border-borda object-cover"
+                        />
+                      </a>
+                    ) : (
+                      "sem foto"
+                    )
+                  }
+                />
                 <Linha rotulo="Nome" valor={acesso.nome_snapshot} />
                 <Linha
-                  rotulo="RG / CPF"
+                  rotulo="CPF"
                   valor={
                     <span className="tabular">
                       {formatarDocumento(acesso.documento_snapshot) || "—"}
@@ -353,7 +404,7 @@ export function DetalheAcesso({
           )}
         </div>
 
-        {dentro && onSaida ? (
+        {acesso && ((dentro && onSaida) || onExcluir) ? (
           <footer className="border-t border-borda bg-superficie-2 p-3">
             {erroSaida ? (
               <Aviso tom="erro" className="mb-2">
@@ -361,7 +412,37 @@ export function DetalheAcesso({
               </Aviso>
             ) : null}
 
-            {!ajustando ? (
+            {excluindo ? (
+              <div className="flex flex-col gap-2">
+                <Aviso tom="erro">
+                  Excluir apaga o registro da grade e dos relatorios. E definitivo e fica
+                  registrado na auditoria como ACESSO EXCLUIDO.
+                </Aviso>
+                <Campo
+                  rotulo="Motivo da exclusao *"
+                  value={motivoExclusao}
+                  onChange={(e) => setMotivoExclusao(maiusculas(e.target.value))}
+                  dica="Ex.: ENTRADA DUPLICADA, REGISTRO DE TESTE."
+                />
+                <div className="flex gap-2">
+                  <Botao
+                    variante="secundario"
+                    className="flex-1"
+                    onClick={() => setExcluindo(false)}
+                  >
+                    VOLTAR
+                  </Botao>
+                  <Botao
+                    variante="perigo"
+                    className="flex-1"
+                    disabled={gravando || !motivoExclusao.trim()}
+                    onClick={() => void excluir()}
+                  >
+                    {gravando ? "..." : "EXCLUIR"}
+                  </Botao>
+                </div>
+              </div>
+            ) : !(dentro && onSaida) ? null : !ajustando ? (
               <>
                 <Botao
                   tamanho="grande"
@@ -431,6 +512,22 @@ export function DetalheAcesso({
                 </div>
               </div>
             )}
+
+            {onExcluir && !excluindo && !ajustando ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMotivoExclusao("");
+                  setExcluindo(true);
+                  setErroSaida(null);
+                }}
+                className={`w-full text-xs font-semibold text-red-600 hover:underline ${
+                  dentro && onSaida ? "mt-2" : ""
+                }`}
+              >
+                Excluir registro (administrador)
+              </button>
+            ) : null}
           </footer>
         ) : null}
       </aside>

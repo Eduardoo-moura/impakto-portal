@@ -6,8 +6,8 @@
 /** Grade mostra os sem-saida dos ultimos N dias (DiasPendenciasNaGrade). */
 export const DIAS_PENDENCIA_NA_GRADE = 3;
 
-/** Lista de mercadorias (DiasNaLista). */
-export const DIAS_NA_LISTA_MERCADORIA = 7;
+/** Lista de mercadorias (DiasNaLista). Campo "Dias" da tela abre com este valor. */
+export const DIAS_NA_LISTA_MERCADORIA = 2;
 
 /** Visualizador de auditoria abre com os ultimos N dias (DiasIniciais). */
 export const DIAS_INICIAIS_AUDITORIA = 7;
@@ -34,10 +34,10 @@ export const FUSO_PORTARIA = process.env.NEXT_PUBLIC_FUSO_PORTARIA || "America/S
 export const DOMINIO_LOGIN =
   process.env.NEXT_PUBLIC_DOMINIO_LOGIN || "portaria.impakto.local";
 
-/** Bucket privado das fotos de mercadoria. */
+/** Bucket privado das fotos: `mercadorias/<id>/` e `pessoas/<id>/`. */
 export const BUCKET_FOTOS = "portaria-fotos";
 
-/** Maior lado da foto depois da compressao, e a qualidade do JPEG. */
+/** Maior lado da foto depois da compressao, e a qualidade do WebP (0 a 1). */
 export const FOTO_LADO_MAXIMO = 1600;
 export const FOTO_QUALIDADE = 0.8;
 
@@ -64,7 +64,7 @@ export const CAMPOS_RELATORIO_ACESSO = [
   { chave: "entrada_em", rotulo: "ENTRADA", coluna: "entrada_em", largura: 34 },
   { chave: "saida_em", rotulo: "SAIDA", coluna: "saida_em", largura: 34 },
   { chave: "nome", rotulo: "MOTORISTA", coluna: "nome_snapshot", largura: 50 },
-  { chave: "documento", rotulo: "RG/CPF", coluna: "documento_snapshot", largura: 34 },
+  { chave: "documento", rotulo: "CPF", coluna: "documento_snapshot", largura: 34 },
   { chave: "celular", rotulo: "CELULAR", coluna: "celular_snapshot", largura: 30 },
   { chave: "placa", rotulo: "PLACA", coluna: "placa_snapshot", largura: 26 },
   { chave: "tipo_veiculo", rotulo: "TIPO VEICULO", coluna: "tipo_veiculo_snapshot", largura: 32 },
@@ -83,7 +83,7 @@ export const CAMPOS_RELATORIO_MERCADORIA = [
   { chave: "destinatario", rotulo: "DESTINATARIO", coluna: "destinatario", largura: 55 },
   { chave: "empresa", rotulo: "EMPRESA", coluna: "empresa_snapshot", largura: 50 },
   { chave: "entregador", rotulo: "ENTREGADOR", coluna: "entregador", largura: 45 },
-  { chave: "recebedor", rotulo: "RECEBIDA POR", coluna: "recebedor", largura: 40 },
+  { chave: "recebedor", rotulo: "RECEBIDO POR", coluna: "recebedor", largura: 40 },
   { chave: "entregue_em", rotulo: "ENTREGUE EM", coluna: "entregue_em", largura: 34 },
   { chave: "retirado_por", rotulo: "RETIRADO POR", coluna: "retirado_por", largura: 45 },
   { chave: "usuario_entrega", rotulo: "LIBERADA POR", coluna: "usuario_entrega_login", largura: 34 },

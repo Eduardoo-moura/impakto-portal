@@ -157,6 +157,42 @@ export const MENSAGEM_DOCUMENTO_SUSPEITO =
   "O documento informado tem 11 digitos, mas nao passa na conferencia de CPF. " +
   "Se for um RG, pode gravar assim mesmo. Gravar assim mesmo?";
 
+// ---------------------------------------------------------------------------
+// CPF (entrada da portaria)
+// ---------------------------------------------------------------------------
+
+/** 000.000.000-00 */
+export const MAX_CPF_FORMATADO = 14;
+
+/**
+ * Mascara do CPF na entrada da portaria, pontuada enquanto se digita.
+ *
+ * A entrada passou a aceitar SOMENTE CPF (16/09/2026): o motivo de nao pontuar
+ * em `aplicarMascaraDocumento` era o RG, que deixou de entrar por aqui. O
+ * legado com RG continua gravado e visivel; so nao se registra entrada nova.
+ */
+export function aplicarMascaraCpf(texto: string | null | undefined): string {
+  const n = somenteDigitos(texto).slice(0, 11);
+  if (n.length <= 3) return n;
+  if (n.length <= 6) return `${n.slice(0, 3)}.${n.slice(3)}`;
+  if (n.length <= 9) return `${n.slice(0, 3)}.${n.slice(3, 6)}.${n.slice(6)}`;
+  return `${n.slice(0, 3)}.${n.slice(3, 6)}.${n.slice(6, 9)}-${n.slice(9)}`;
+}
+
+/**
+ * Situacao do CPF digitado. Ao contrario de `conferirDocumento`, aqui "invalido"
+ * IMPEDE a gravacao - nao ha mais RG que justifique gravar assim mesmo.
+ * "incompleto" separa quem ainda esta digitando de quem errou o CPF.
+ */
+export function situacaoCpf(
+  texto: string | null | undefined,
+): "vazio" | "ok" | "incompleto" | "invalido" {
+  const n = somenteDigitos(texto);
+  if (!(texto ?? "").trim()) return "vazio";
+  if (n.length < 11) return "incompleto";
+  return cpfValido(n) ? "ok" : "invalido";
+}
+
 /** Formata CPF para exibicao; deixa o RG intacto. */
 export function formatarDocumento(texto: string | null | undefined): string {
   const bruto = (texto ?? "").trim();

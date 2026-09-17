@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { exigirDepartamento } from "@/lib/auth/sessao";
-import { normalizarDocumento, normalizarTexto, placaParaGravar } from "./mascaras";
+import {
+  cpfValido,
+  normalizarDocumento,
+  normalizarTexto,
+  placaParaGravar,
+  somenteDigitos,
+} from "./mascaras";
 import { MAX_ACOMPANHANTES } from "./constantes";
 
 export interface Acompanhante {
@@ -43,27 +49,37 @@ function mensagemDeErro(erro: unknown, padrao: string): string {
 }
 
 /**
- * Registrar entrada. Obrigatorios: NOME e RG/CPF - todo o resto e opcional,
+ * Registrar entrada. Obrigatorios: NOME e CPF - todo o resto e opcional,
  * inclusive a placa (PROJETO-WEB 4.3). A validacao roda aqui e de novo no
  * banco: o cliente nunca e a unica barreira.
  */
-export async function registrarEntrada(dados: DadosEntrada): Promise<Resultado<{ id: number }>> {
+export async function registrarEntrada(
+  dados: DadosEntrada,
+): Promise<Resultado<{ id: number; pessoaId: number | null }>> {
   await exigirDepartamento("portaria");
 
   const nome = normalizarTexto(dados.nome);
-  const documento = (dados.documento ?? "").trim().toUpperCase();
+  // Somente CPF, gravado so com digitos - como os CPFs que ja estao na base.
+  const documento = somenteDigitos(dados.documento);
 
   if (!nome) return { ok: false, erro: "Informe o NOME do motorista." };
-  if (!normalizarDocumento(documento)) return { ok: false, erro: "Informe o RG/CPF." };
+  if (!documento) return { ok: false, erro: "Informe o CPF do motorista." };
+  if (!cpfValido(documento)) return { ok: false, erro: "CPF do motorista invalido." };
 
   const acompanhantes = (dados.acompanhantes ?? [])
     .map((a) => ({
-      documento: (a.documento ?? "").trim().toUpperCase(),
+      documento: somenteDigitos(a.documento),
       nome: normalizarTexto(a.nome),
     }))
     // compacta sem buracos: quem deixou a aba 2 em branco e digitou na 3 entra
     // como acompanhante 2 (AjudantesPreenchidos do desktop)
     .filter((a) => a.nome || normalizarDocumento(a.documento));
+
+  // ajudante pode ficar sem CPF; se tiver, tem de ser valido
+  const ajudanteInvalido = acompanhantes.findIndex((a) => a.documento && !cpfValido(a.documento));
+  if (ajudanteInvalido >= 0) {
+    return { ok: false, erro: `CPF do ajudante ${ajudanteInvalido + 1} invalido.` };
+  }
 
   if (acompanhantes.length > MAX_ACOMPANHANTES) {
     return {
@@ -90,8 +106,18 @@ export async function registrarEntrada(dados: DadosEntrada): Promise<Resultado<{
 
   if (error) return { ok: false, erro: mensagemDeErro(error, "Nao foi possivel gravar a entrada.") };
 
+  const id = Number(data);
+
+  // A foto do motorista sobe depois, do navegador, para `pessoas/<pessoa_id>/`.
+  // Pessoa nova so ganha id dentro da funcao acima, entao ele volta daqui.
+  const { data: acesso } = await supabase
+    .from("portaria_acesso")
+    .select("pessoa_id")
+    .eq("id", id)
+    .maybeSingle();
+
   revalidatePath("/portaria");
-  return { ok: true, dados: { id: Number(data) } };
+  return { ok: true, dados: { id, pessoaId: acesso?.pessoa_id ?? null } };
 }
 
 export interface AjusteDeSaida {
@@ -136,6 +162,31 @@ export async function registrarSaida(
   return { ok: true, dados: { saidaAnterior: r.saida_anterior ?? null } };
 }
 
+/**
+ * Excluir registro de movimento. So o administrador (nivel 1 ou da plataforma)
+ * e sempre com motivo. A checagem daqui e cortesia: quem barra e a funcao do
+ * banco, que tambem grava o registro inteiro na auditoria (0017).
+ */
+export async function excluirAcesso(acessoId: number, motivo: string): Promise<Resultado> {
+  const { ehAdmin } = await exigirDepartamento("portaria");
+  if (!ehAdmin) {
+    return { ok: false, erro: "Somente o administrador pode excluir registros de movimento." };
+  }
+  if (!motivo.trim()) return { ok: false, erro: "Informe o motivo da exclusao." };
+
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.rpc("portaria_excluir_acesso", {
+    p_acesso_id: acessoId,
+    p_motivo: normalizarTexto(motivo),
+  });
+
+  if (error) return { ok: false, erro: mensagemDeErro(error, "Nao foi possivel excluir o registro.") };
+
+  revalidatePath("/portaria");
+  revalidatePath("/portaria/relatorios");
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------------------
 // MERCADORIAS
 // ---------------------------------------------------------------------------
@@ -145,6 +196,8 @@ export interface DadosMercadoria {
   empresa?: string;
   entregador?: string;
   observacao?: string;
+  /** Nome de quem recebeu o pacote na mao, digitado por ele mesmo. */
+  recebedor: string;
 }
 
 export async function registrarMercadoria(
@@ -155,6 +208,9 @@ export async function registrarMercadoria(
   if (!normalizarTexto(dados.destinatario)) {
     return { ok: false, erro: "Informe o DESTINATARIO." };
   }
+  if (!normalizarTexto(dados.recebedor)) {
+    return { ok: false, erro: "Informe seu nome em RECEBIDO POR." };
+  }
 
   const supabase = await supabaseServidor();
   const { data, error } = await supabase.rpc("portaria_mercadoria_registrar", {
@@ -163,6 +219,7 @@ export async function registrarMercadoria(
       empresa: normalizarTexto(dados.empresa),
       entregador: normalizarTexto(dados.entregador),
       observacao: (dados.observacao ?? "").trim(),
+      recebedor: normalizarTexto(dados.recebedor),
     },
   });
 

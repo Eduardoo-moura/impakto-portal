@@ -5,6 +5,7 @@ import { supabaseServidor } from "@/lib/supabase/server";
 import { exigirDepartamento } from "@/lib/auth/sessao";
 import { registrarAuditoria } from "./auditoria";
 import { BUCKET_FOTOS } from "./constantes";
+import type { OrigemFotoPessoa } from "@/lib/tipos/database";
 
 export interface ResultadoFoto {
   ok: boolean;
@@ -134,5 +135,45 @@ export async function removerFoto(fotoId: number): Promise<ResultadoFoto> {
   });
 
   revalidatePath("/portaria/mercadorias");
+  return { ok: true };
+}
+
+/**
+ * Foto do motorista. O arquivo ja subiu do navegador para `pessoas/<id>/`,
+ * como na foto de mercadoria; aqui so se registra.
+ *
+ * A linha, o vinculo com a entrada e a auditoria sao da funcao do banco, numa
+ * transacao so: se o vinculo for negado, a foto tambem nao fica.
+ */
+export async function registrarFotoMotorista(dados: {
+  pessoaId: number;
+  acessoId?: number | null;
+  caminho: string;
+  origem: OrigemFotoPessoa;
+  bytes?: number;
+  largura?: number;
+  altura?: number;
+}): Promise<ResultadoFoto> {
+  await exigirDepartamento("portaria");
+
+  if (!dados.caminho.startsWith(`pessoas/${dados.pessoaId}/`)) {
+    return { ok: false, erro: "Caminho de arquivo invalido." };
+  }
+  if (dados.origem !== "WEBCAM" && dados.origem !== "ARQUIVO") {
+    return { ok: false, erro: "Origem da foto invalida." };
+  }
+
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.rpc("portaria_pessoa_foto_registrar", {
+    p_pessoa_id: dados.pessoaId,
+    p_caminho: dados.caminho,
+    p_origem: dados.origem,
+    p_bytes: dados.bytes ?? null,
+    p_largura: dados.largura ?? null,
+    p_altura: dados.altura ?? null,
+    p_acesso_id: dados.acessoId ?? null,
+  });
+
+  if (error) return { ok: false, erro: error.message };
   return { ok: true };
 }

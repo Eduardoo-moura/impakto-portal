@@ -53,7 +53,7 @@ export const RECURSOS_POR_MODULO: Record<string, RecursoApi[]> = {
       recurso: "resumo",
       titulo: "Resumo do dia",
       descricao:
-        "Contadores para painel: entradas de hoje, quem esta dentro agora e mercadorias pendentes.",
+        "Contadores para painel: entradas de hoje, quem entrou hoje e ainda nao saiu, e mercadorias pendentes.",
       parametros: [],
     },
   ],

@@ -1,0 +1,27 @@
+# O que NAO deve subir no `vercel deploy`.
+#
+# O `.gitignore` nao governa o upload do CLI: sem este arquivo, `.next` e
+# `.next-build` (386 MB de artefato local) sao enviados e o deploy trava antes
+# de compilar - o sintoma e um deployment em UNKNOWN com build de 0ms.
+#
+# A Vercel instala as dependencias e roda `next build` no servidor dela; o que
+# ela precisa daqui e o codigo-fonte, o package-lock.json e os configs.
+
+# Dependencias e saida de build - refeitos no servidor
+node_modules
+.next
+.next-build
+out
+build
+*.tsbuildinfo
+next-env.d.ts
+
+# Base legada e migracao local (ver scripts/migrar-sqlite.mjs)
+dados-legado/
+*.db
+*.db-journal
+
+# Nao fazem parte do runtime
+docs/
+.vscode/
+README.md

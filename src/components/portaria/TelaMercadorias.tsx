@@ -18,7 +18,13 @@ import { Confirmacao, Modal } from "@/components/ui/Modal";
 import { QrFoto } from "./QrFoto";
 import type { MercadoriaRow } from "@/lib/tipos/database";
 
-const CHEGADA_VAZIA = { destinatario: "", empresa: "", entregador: "", observacao: "" };
+const CHEGADA_VAZIA = {
+  destinatario: "",
+  empresa: "",
+  entregador: "",
+  observacao: "",
+  recebedor: "",
+};
 
 /**
  * Mercadorias que chegam na portaria para funcionarios (Frm_Mercadoria).
@@ -155,7 +161,7 @@ export function TelaMercadorias({ iniciais }: { iniciais: MercadoriaRow[] }) {
             value={form.destinatario}
             autoFocus
             onChange={(e) => setForm({ ...form, destinatario: maiusculas(e.target.value) })}
-            dica="Para quem e a encomenda. Unico campo obrigatorio."
+            dica="Para quem e a encomenda."
           />
           <Campo
             rotulo="Empresa / transportadora"
@@ -172,6 +178,12 @@ export function TelaMercadorias({ iniciais }: { iniciais: MercadoriaRow[] }) {
             rotulo="Observacao"
             value={form.observacao}
             onChange={(e) => setForm({ ...form, observacao: maiusculas(e.target.value) })}
+          />
+          <Campo
+            rotulo="Recebido por *"
+            value={form.recebedor}
+            onChange={(e) => setForm({ ...form, recebedor: maiusculas(e.target.value) })}
+            dica="Seu nome: quem esta recebendo a mercadoria."
           />
 
           {aviso ? <Aviso tom={aviso.tom}>{aviso.texto}</Aviso> : null}
@@ -218,7 +230,7 @@ export function TelaMercadorias({ iniciais }: { iniciais: MercadoriaRow[] }) {
                 <th className="px-2 py-2 text-left font-bold">Destinatario</th>
                 <th className="px-2 py-2 text-left font-bold">Empresa</th>
                 <th className="px-2 py-2 text-left font-bold">Entregador</th>
-                <th className="px-2 py-2 text-left font-bold">Recebida por</th>
+                <th className="px-2 py-2 text-left font-bold">Recebido por</th>
                 <th className="px-2 py-2 text-left font-bold">Entregue em</th>
                 <th className="px-2 py-2 text-left font-bold">Retirado por</th>
                 <th className="px-2 py-2 text-center font-bold">Foto</th>

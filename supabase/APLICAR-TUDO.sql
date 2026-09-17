@@ -15,11 +15,18 @@
 --   10) 20260903001000_corrige_gatilho_agendamento.sql
 --   11) 20260904001100_agendamento_entrada_direta.sql
 --   12) 20260904001200_saida_com_horario.sql
+--   13) 20260914001300_motorista_foto.sql
+--   14) 20260915001400_sugestoes.sql
+--   15) 20260915001500_sugestao_exclusao.sql
+--   16) 20260916001600_resumo_dentro_hoje.sql
+--   17) 20260916001700_excluir_acesso.sql
+--   18) 20260916001800_mercadoria_recebido_por.sql
+--   19) 20260916001900_rls_desempenho.sql
 -- ############################################################################
 
 
 
--- ==================== ARQUIVO 1/12: 20260902000100_core.sql ====================
+-- ==================== ARQUIVO 1/19: 20260902000100_core.sql ====================
 
 -- ============================================================================
 -- 0001 - NUCLEO: departamentos, perfis, vinculo usuario x departamento
@@ -233,7 +240,7 @@ create policy user_departments_admin on public.user_departments
     using (public.is_platform_admin()) with check (public.is_platform_admin());
 
 
--- ==================== ARQUIVO 2/12: 20260902000200_portaria_schema.sql ====================
+-- ==================== ARQUIVO 2/19: 20260902000200_portaria_schema.sql ====================
 
 -- ============================================================================
 -- 0002 - MODULO PORTARIA (esquema)
@@ -458,7 +465,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 3/12: 20260902000300_portaria_functions.sql ====================
+-- ==================== ARQUIVO 3/19: 20260902000300_portaria_functions.sql ====================
 
 -- ============================================================================
 -- 0003 - MODULO PORTARIA (regras de negocio no banco)
@@ -1061,7 +1068,7 @@ returns jsonb language sql stable as $fn$
 $fn$;
 
 
--- ==================== ARQUIVO 4/12: 20260902000400_portaria_rls.sql ====================
+-- ==================== ARQUIVO 4/19: 20260902000400_portaria_rls.sql ====================
 
 -- ============================================================================
 -- 0004 - MODULO PORTARIA (RLS e privilegios)
@@ -1170,7 +1177,7 @@ revoke all on public.portaria_pessoa   from anon;
 revoke all on public.portaria_mercadoria from anon;
 
 
--- ==================== ARQUIVO 5/12: 20260902000500_seed.sql ====================
+-- ==================== ARQUIVO 5/19: 20260902000500_seed.sql ====================
 
 -- ============================================================================
 -- 0005 - SEED: departamentos e tipos de veiculo
@@ -1223,7 +1230,7 @@ select v.alias, t.id
 on conflict (alias) do nothing;
 
 
--- ==================== ARQUIVO 6/12: 20260902000600_api_chaves.sql ====================
+-- ==================== ARQUIVO 6/19: 20260902000600_api_chaves.sql ====================
 
 -- ============================================================================
 -- 0006 - CHAVES DE API
@@ -1365,7 +1372,7 @@ $fn$;
 revoke execute on function public.api_chave_autenticar(text, text, int) from anon, authenticated;
 
 
--- ==================== ARQUIVO 7/12: 20260903000700_agendamento.sql ====================
+-- ==================== ARQUIVO 7/19: 20260903000700_agendamento.sql ====================
 
 -- ============================================================================
 -- 0007 - AGENDAMENTO DE VISITAS
@@ -1636,7 +1643,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 8/12: 20260903000800_mercadoria_fotos.sql ====================
+-- ==================== ARQUIVO 8/19: 20260903000800_mercadoria_fotos.sql ====================
 
 -- ============================================================================
 -- 0008 - FOTO DA MERCADORIA
@@ -1735,7 +1742,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 9/12: 20260903000900_foto_remocao.sql ====================
+-- ==================== ARQUIVO 9/19: 20260903000900_foto_remocao.sql ====================
 
 -- ============================================================================
 -- 0009 - REMOVER FOTO: de nivel 1 para qualquer porteiro, sempre auditado
@@ -1762,7 +1769,7 @@ create policy "portaria fotos exclusao" on storage.objects
     using (bucket_id = 'portaria-fotos' and public.has_department('portaria'));
 
 
--- ==================== ARQUIVO 10/12: 20260903001000_corrige_gatilho_agendamento.sql ====================
+-- ==================== ARQUIVO 10/19: 20260903001000_corrige_gatilho_agendamento.sql ====================
 
 -- ============================================================================
 -- 0010 - CORRIGE O GATILHO DE atualizado_em DA AGENDA
@@ -1796,7 +1803,7 @@ create trigger trg_agendamento_atualizado
     for each row execute function public.touch_atualizado_em();
 
 
--- ==================== ARQUIVO 11/12: 20260904001100_agendamento_entrada_direta.sql ====================
+-- ==================== ARQUIVO 11/19: 20260904001100_agendamento_entrada_direta.sql ====================
 
 -- ============================================================================
 -- 0011 - ENTRADA DIRETA A PARTIR DA AGENDA
@@ -1883,7 +1890,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 12/12: 20260904001200_saida_com_horario.sql ====================
+-- ==================== ARQUIVO 12/19: 20260904001200_saida_com_horario.sql ====================
 
 -- ============================================================================
 -- 0012 - SAIDA COM HORARIO INFORMADO
@@ -1994,3 +2001,573 @@ begin
                               'saida_anterior', v.saida_em, 'saida_em', v_saida);
 end;
 $fn$;
+
+
+-- ==================== ARQUIVO 13/19: 20260914001300_motorista_foto.sql ====================
+
+-- ============================================================================
+-- 0013 - FOTO DO MOTORISTA
+--
+-- A portaria confere o rosto de quem entra: foto pela webcam do balcao ou
+-- anexada de um arquivo, no proprio formulario de entrada.
+--
+-- A foto e do CADASTRO da pessoa, nao do acesso. O mesmo motorista volta toda
+-- semana; fotografar a cada entrada gastaria ~18 MB/dia de Storage para guardar
+-- o mesmo rosto.
+--
+-- Mas o acesso e documento historico (PROJETO-WEB 6.3). Se a foto nova
+-- substituisse a antiga, a entrada do ano passado passaria a mostrar o rosto de
+-- hoje. Entao:
+--
+--   * foto nao se edita nem se apaga - foto nova e linha nova;
+--   * a vigente e a mais recente da pessoa;
+--   * cada acesso grava `pessoa_foto_id`: a foto que valia quando entrou.
+--
+-- Opcional: webcam quebrada ou permissao negada nao param o portao.
+-- ============================================================================
+
+create table if not exists public.portaria_pessoa_foto (
+    id            bigint generated always as identity primary key,
+    pessoa_id     bigint not null references public.portaria_pessoa(id),
+    -- caminho dentro do bucket: pessoas/<pessoa_id>/<uuid>.webp
+    caminho       text not null unique,
+    origem        text not null check (origem in ('WEBCAM', 'ARQUIVO')),
+    bytes         int,
+    largura       int,
+    altura        int,
+    usuario_id    uuid references public.profiles(id),
+    usuario_login text,
+    criado_em     timestamptz not null default now()
+);
+
+-- "a vigente" e sempre esta consulta: a mais recente da pessoa
+create index if not exists ix_portaria_pessoa_foto_vigente
+    on public.portaria_pessoa_foto (pessoa_id, criado_em desc, id desc);
+
+alter table public.portaria_pessoa_foto enable row level security;
+
+drop policy if exists portaria_pessoa_foto_select on public.portaria_pessoa_foto;
+create policy portaria_pessoa_foto_select on public.portaria_pessoa_foto
+    for select to authenticated
+    using (public.has_department('portaria'));
+
+drop policy if exists portaria_pessoa_foto_insert on public.portaria_pessoa_foto;
+create policy portaria_pessoa_foto_insert on public.portaria_pessoa_foto
+    for insert to authenticated
+    with check (public.has_department('portaria'));
+
+-- Sem UPDATE e sem DELETE, de proposito. A foto de mercadoria se apaga (0009)
+-- porque nada aponta para ela; esta e referenciada pelos acessos, e apagar
+-- quebraria o historico. Foto errada se corrige tirando outra.
+--
+-- O revoke vem ANTES do grant. O Supabase concede tudo a anon e authenticated
+-- em tabela nova do schema public (default privileges), e grant so soma: sem o
+-- revoke, a unica barreira seria a falta de policy - e TRUNCATE nem passa por
+-- RLS.
+revoke all on public.portaria_pessoa_foto from anon, authenticated;
+grant select, insert on public.portaria_pessoa_foto to authenticated;
+
+-- O arquivo vai para o mesmo bucket privado das mercadorias. As policies de
+-- storage.objects da 0008 valem para o bucket inteiro e ja cobrem pessoas/.
+
+-- ---------------------------------------------------------------------------
+-- A foto que valia na entrada
+-- ---------------------------------------------------------------------------
+alter table public.portaria_acesso
+    add column if not exists pessoa_foto_id bigint
+        references public.portaria_pessoa_foto(id);
+
+comment on column public.portaria_acesso.pessoa_foto_id is
+    'Foto do cadastro vigente quando a pessoa entrou. Snapshot, como nome_snapshot.';
+
+-- Gatilho, e nao uma copia inteira de portaria_registrar_entrada nesta
+-- migration: vale para qualquer insert em portaria_acesso sem reescrever a
+-- funcao de entrada.
+create or replace function public.portaria_acesso_vincular_foto()
+returns trigger language plpgsql as $fn$
+begin
+    if new.pessoa_foto_id is null then
+        select f.id into new.pessoa_foto_id
+          from public.portaria_pessoa_foto f
+         where f.pessoa_id = new.pessoa_id
+         order by f.criado_em desc, f.id desc
+         limit 1;
+    end if;
+    return new;
+end;
+$fn$;
+
+drop trigger if exists trg_portaria_acesso_vincular_foto on public.portaria_acesso;
+create trigger trg_portaria_acesso_vincular_foto
+    before insert on public.portaria_acesso
+    for each row execute function public.portaria_acesso_vincular_foto();
+
+-- ---------------------------------------------------------------------------
+-- Registrar foto nova. O arquivo ja subiu do navegador direto para o Storage;
+-- aqui entram a linha, o vinculo com a entrada e a auditoria - numa transacao.
+--
+-- SECURITY INVOKER (o padrao): o RLS da portaria vale para o insert e para o
+-- update do acesso. Update barrado pelo RLS nao levanta erro, so nao encontra
+-- linha - por isso o `if not found`, que desfaz a foto junto.
+-- ---------------------------------------------------------------------------
+create or replace function public.portaria_pessoa_foto_registrar(
+    p_pessoa_id bigint,
+    p_caminho   text,
+    p_origem    text,
+    p_bytes     int    default null,
+    p_largura   int    default null,
+    p_altura    int    default null,
+    p_acesso_id bigint default null
+) returns bigint language plpgsql as $fn$
+declare
+    v_pessoa public.portaria_pessoa%rowtype;
+    v_login  text;
+    v_foto   bigint;
+begin
+    select * into v_pessoa from public.portaria_pessoa where id = p_pessoa_id;
+    if not found then
+        raise exception 'Pessoa % nao encontrada', p_pessoa_id using errcode = 'no_data_found';
+    end if;
+
+    -- o caminho e montado pelo cliente: confirma que aponta para esta pessoa
+    if coalesce(p_caminho, '') not like 'pessoas/' || p_pessoa_id || '/%' then
+        raise exception 'Caminho de arquivo invalido' using errcode = 'check_violation';
+    end if;
+
+    select p.login into v_login from public.profiles p where p.id = auth.uid();
+
+    insert into public.portaria_pessoa_foto
+        (pessoa_id, caminho, origem, bytes, largura, altura, usuario_id, usuario_login)
+    values
+        -- largura/altura 0 = a compressao nao rolou no navegador: desconhecido
+        (p_pessoa_id, p_caminho, p_origem, p_bytes,
+         nullif(p_largura, 0), nullif(p_altura, 0), auth.uid(), v_login)
+    returning id into v_foto;
+
+    if p_acesso_id is not null then
+        update public.portaria_acesso
+           set pessoa_foto_id = v_foto
+         where id = p_acesso_id
+           and pessoa_id = p_pessoa_id;
+        if not found then
+            raise exception 'Entrada % nao e desta pessoa ou nao pode ser alterada', p_acesso_id
+                using errcode = 'check_violation';
+        end if;
+    end if;
+
+    perform public.portaria_log(
+        'VEICULO', 'FOTO DO MOTORISTA',
+        v_pessoa.documento,
+        v_pessoa.nome,
+        jsonb_build_object('pessoa_id', p_pessoa_id, 'foto_id', v_foto,
+                           'acesso_id', p_acesso_id, 'origem', p_origem,
+                           'caminho', p_caminho)
+    );
+
+    return v_foto;
+end;
+$fn$;
+
+
+-- ==================== ARQUIVO 14/19: 20260915001400_sugestoes.sql ====================
+
+-- ============================================================================
+-- 0014 - SUGESTOES DO PESSOAL
+--
+-- Um botao flutuante em toda tela logada abre um formulario curto: quem usa o
+-- sistema no dia a dia diz o que melhoraria. O administrador da plataforma le,
+-- muda a situacao e responde; quem sugeriu ve a resposta no mesmo botao.
+--
+-- Tabela de plataforma, sem prefixo de modulo: a sugestao pode ser sobre
+-- qualquer tela. `modulo` guarda de onde ela veio (primeiro trecho da URL).
+-- ============================================================================
+
+create table if not exists public.sugestao (
+    id                   bigint generated always as identity primary key,
+    autor_id             uuid not null references public.profiles(id),
+    -- snapshot: a sugestao continua dizendo quem escreveu se o login mudar
+    autor_login          text,
+    autor_nome           text,
+    -- primeiro trecho da URL onde foi aberta: portaria, compras, portal, admin
+    modulo               text not null check (modulo ~ '^[a-z0-9-]{1,40}$'),
+    pagina               text check (char_length(pagina) <= 300),
+    texto                text not null check (char_length(texto) between 10 and 2000),
+    situacao             text not null default 'NOVA'
+                         check (situacao in ('NOVA', 'EM_ANALISE', 'FEITA', 'RECUSADA')),
+    resposta             text check (char_length(resposta) <= 2000),
+    respondida_em        timestamptz,
+    respondida_por_login text,
+    criado_em            timestamptz not null default now(),
+    atualizado_em        timestamptz not null default now()
+);
+
+create index if not exists ix_sugestao_autor
+    on public.sugestao (autor_id, criado_em desc);
+
+create index if not exists ix_sugestao_situacao
+    on public.sugestao (situacao, criado_em desc);
+
+-- ---------------------------------------------------------------------------
+-- Quem escreveu e o que o autor controla sao decididos AQUI, e nao pelo
+-- cliente. Sem isto, um POST direto na API gravaria sugestao em nome de outra
+-- pessoa, ou ja nascida FEITA e respondida.
+-- ---------------------------------------------------------------------------
+create or replace function public.sugestao_antes_gravar()
+returns trigger language plpgsql as $fn$
+declare
+    v_login text;
+    v_nome  text;
+begin
+    select p.login, coalesce(p.full_name, p.login)
+      into v_login, v_nome
+      from public.profiles p
+     where p.id = auth.uid();
+
+    if tg_op = 'INSERT' then
+        new.autor_id             := auth.uid();
+        new.autor_login          := v_login;
+        new.autor_nome           := v_nome;
+        new.texto                := btrim(new.texto);
+        new.situacao             := 'NOVA';
+        new.resposta             := null;
+        new.respondida_em        := null;
+        new.respondida_por_login := null;
+        new.criado_em            := now();
+    elsif new.situacao is distinct from old.situacao
+       or new.resposta is distinct from old.resposta then
+        new.resposta             := nullif(btrim(new.resposta), '');
+        new.respondida_em        := now();
+        new.respondida_por_login := v_login;
+    end if;
+
+    new.atualizado_em := now();
+    return new;
+end;
+$fn$;
+
+drop trigger if exists trg_sugestao_antes_gravar on public.sugestao;
+create trigger trg_sugestao_antes_gravar
+    before insert or update on public.sugestao
+    for each row execute function public.sugestao_antes_gravar();
+
+-- ---------------------------------------------------------------------------
+-- RLS
+-- ---------------------------------------------------------------------------
+alter table public.sugestao enable row level security;
+
+-- Quem escreveu ve as suas; o administrador da plataforma ve todas.
+drop policy if exists sugestao_select on public.sugestao;
+create policy sugestao_select on public.sugestao
+    for select to authenticated
+    using (autor_id = auth.uid() or public.is_platform_admin());
+
+-- Qualquer pessoa ativa sugere - nao depende de departamento.
+drop policy if exists sugestao_insert on public.sugestao;
+create policy sugestao_insert on public.sugestao
+    for insert to authenticated
+    with check (
+        exists (select 1 from public.profiles p where p.id = auth.uid() and p.active)
+    );
+
+-- So o administrador da plataforma trata. O que ele pode mudar e limitado por
+-- coluna, nos grants abaixo.
+drop policy if exists sugestao_update on public.sugestao;
+create policy sugestao_update on public.sugestao
+    for update to authenticated
+    using (public.is_platform_admin())
+    with check (public.is_platform_admin());
+
+-- Sem DELETE: sugestao recusada continua na lista, com a resposta.
+--
+-- revoke antes dos grants, pelo mesmo motivo da 0013: o Supabase concede tudo
+-- a anon e authenticated em tabela nova, e grant so soma. Os grants por coluna
+-- fazem o banco recusar mudar texto, autor ou modulo - ate para o admin.
+revoke all on public.sugestao from anon, authenticated;
+grant select on public.sugestao to authenticated;
+grant insert (modulo, pagina, texto) on public.sugestao to authenticated;
+grant update (situacao, resposta) on public.sugestao to authenticated;
+
+
+-- ==================== ARQUIVO 15/19: 20260915001500_sugestao_exclusao.sql ====================
+
+-- ============================================================================
+-- 0015 - EXCLUIR SUGESTAO
+--
+-- A 0014 nao tinha DELETE: sugestao recusada ficava na lista, com a resposta.
+-- A operacao pediu exclusao, com duas regras diferentes:
+--
+--   * o administrador da plataforma exclui qualquer uma - spam, teste,
+--     duplicada;
+--   * quem escreveu exclui a propria so enquanto ela esta NOVA e ninguem da
+--     administracao mexeu nela. `respondida_em` e o que marca "mexeu": uma
+--     sugestao que foi para EM_ANALISE e voltou para NOVA ja tem data, e fica.
+--     Resposta dada nao some sem rastro pela mao de quem a recebeu.
+-- ============================================================================
+
+drop policy if exists sugestao_delete on public.sugestao;
+create policy sugestao_delete on public.sugestao
+    for delete to authenticated
+    using (
+        public.is_platform_admin()
+        or (autor_id = auth.uid() and situacao = 'NOVA' and respondida_em is null)
+    );
+
+grant delete on public.sugestao to authenticated;
+
+
+-- ==================== ARQUIVO 16/19: 20260916001600_resumo_dentro_hoje.sql ====================
+
+-- ============================================================================
+-- 0016 - "DENTRO AGORA" PASSA A CONTAR SO O DIA DE HOJE
+--
+-- O contador do topo da portaria somava toda entrada sem saida, de qualquer
+-- data. Com a migracao do desktop entraram 1.416 acessos antigos que nunca
+-- tiveram saida registrada, e o numero deixou de dizer quanta gente esta na
+-- planta agora - que e para isso que o porteiro olha.
+--
+-- Agora conta quem entrou HOJE (no fuso da portaria) e ainda nao saiu. O que
+-- ficou aberto de outro dia nao some do sistema: continua na grade, em ambar,
+-- como pendencia de dia anterior (DIAS_PENDENCIA_NA_GRADE), e nos relatorios.
+--
+-- `entradas_hoje` e `mercadorias_pendentes` nao mudam.
+-- ============================================================================
+
+create or replace function public.portaria_resumo(p_fuso text default 'America/Sao_Paulo')
+returns jsonb language sql stable as $fn$
+    select jsonb_build_object(
+        'entradas_hoje', (
+            select count(*) from public.portaria_acesso a
+             where (a.entrada_em at time zone p_fuso)::date = (now() at time zone p_fuso)::date),
+        'dentro_agora', (
+            select count(*) from public.portaria_acesso a
+             where a.saida_em is null
+               and a.entrada_em is not null
+               and (a.entrada_em at time zone p_fuso)::date = (now() at time zone p_fuso)::date),
+        'mercadorias_pendentes', (
+            select count(*) from public.portaria_mercadoria m where m.entregue_em is null)
+    );
+$fn$;
+
+
+-- ==================== ARQUIVO 17/19: 20260916001700_excluir_acesso.sql ====================
+
+-- ============================================================================
+-- 0017 - EXCLUIR REGISTRO DE MOVIMENTO (SO ADMINISTRADOR)
+--
+-- A 0004 nao tinha DELETE em portaria_acesso: registro de portaria e documento
+-- historico e se corrige por novo evento. A operacao pediu exclusao para o que
+-- nao e evento nenhum - entrada duplicada, cadastro de teste, pessoa errada -
+-- e so na mao do administrador.
+--
+-- Continua sem policy de DELETE na tabela. A exclusao passa por esta funcao,
+-- que e a unica porta, e por isso nao da para apagar sem deixar trilha:
+--
+--   * exige administrador do departamento portaria (nivel 1) ou da plataforma;
+--   * exige motivo;
+--   * grava ACESSO EXCLUIDO na auditoria com o registro inteiro em `dados`,
+--     ajudantes inclusive - o suficiente para reconstituir o que sumiu;
+--   * solta o vinculo da agenda: a visita continua CHEGOU (a pessoa chegou),
+--     so deixa de apontar para um acesso que nao existe mais.
+--
+-- Ajudantes vao junto pelo ON DELETE CASCADE da 0002.
+-- ============================================================================
+
+create or replace function public.portaria_excluir_acesso(
+    p_acesso_id bigint,
+    p_motivo    text
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+declare
+    v        public.portaria_acesso%rowtype;
+    v_ajud   jsonb;
+    v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
+begin
+    if not public.is_department_admin('portaria') then
+        raise exception 'Somente o administrador pode excluir registros de movimento'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    if v_motivo is null then
+        raise exception 'Informe o motivo da exclusao'
+            using errcode = 'check_violation';
+    end if;
+
+    select * into v from public.portaria_acesso where id = p_acesso_id for update;
+    if not found then
+        raise exception 'Registro de acesso % nao encontrado', p_acesso_id
+            using errcode = 'no_data_found';
+    end if;
+
+    select coalesce(jsonb_agg(to_jsonb(ac) order by ac.ordem), '[]'::jsonb)
+      into v_ajud
+      from public.portaria_acesso_acompanhante ac
+     where ac.acesso_id = p_acesso_id;
+
+    update public.agendamento set acesso_id = null where acesso_id = p_acesso_id;
+
+    delete from public.portaria_acesso where id = p_acesso_id;
+
+    perform public.portaria_log(
+        'VEICULO',
+        'ACESSO EXCLUIDO',
+        coalesce(nullif(v.placa_snapshot, ''), '(sem placa)'),
+        v.nome_snapshot
+            || ' | entrada: ' || coalesce(to_char(v.entrada_em, 'DD/MM/YYYY HH24:MI'), '-')
+            || ' | motivo: ' || v_motivo,
+        jsonb_build_object(
+            'acesso_id',     p_acesso_id,
+            'motivo',        v_motivo,
+            'acesso',        to_jsonb(v),
+            'acompanhantes', v_ajud)
+    );
+end;
+$fn$;
+
+revoke execute on function public.portaria_excluir_acesso(bigint, text) from public, anon;
+grant execute on function public.portaria_excluir_acesso(bigint, text) to authenticated;
+
+
+-- ==================== ARQUIVO 18/19: 20260916001800_mercadoria_recebido_por.sql ====================
+
+-- ============================================================================
+-- 0018 - MERCADORIA: "RECEBIDO POR" DIGITADO PELO PORTEIRO
+--
+-- Ate aqui `recebedor` era preenchido sozinho com o nome do perfil logado. Na
+-- guarita o computador fica logado num usuario do turno e quem pega o pacote
+-- na mao e outra pessoa - o nome gravado nao dizia quem recebeu. Agora quem
+-- recebe digita o proprio nome no campo RECEBIDO POR.
+--
+-- O login continua gravado a parte em `usuario_registro_login`: o nome digitado
+-- diz quem recebeu, o login diz de qual sessao saiu o registro.
+--
+-- Sem o campo (cliente antigo durante o deploy), cai no nome do perfil, como
+-- antes. A obrigatoriedade mora na tela e na acao do servidor.
+-- ============================================================================
+
+create or replace function public.portaria_mercadoria_registrar(p_dados jsonb)
+returns bigint language plpgsql as $fn$
+declare
+    v_dest      text := public.portaria_norm_texto(p_dados ->> 'destinatario');
+    v_empresa   text := public.portaria_norm_texto(p_dados ->> 'empresa');
+    v_recebedor text := public.portaria_norm_texto(p_dados ->> 'recebedor');
+    v_id        bigint;
+    v_login     text;
+    v_nome      text;
+begin
+    if v_dest = '' then
+        raise exception 'DESTINATARIO e obrigatorio' using errcode = 'check_violation';
+    end if;
+
+    select p.login, coalesce(p.full_name, p.login) into v_login, v_nome
+      from public.profiles p where p.id = auth.uid();
+
+    insert into public.portaria_mercadoria (
+        destinatario, empresa_id, empresa_snapshot, entregador, observacao,
+        usuario_registro_id, usuario_registro_login, recebedor
+    ) values (
+        v_dest,
+        public.portaria_upsert_empresa(v_empresa),
+        nullif(v_empresa, ''),
+        nullif(public.portaria_norm_texto(p_dados ->> 'entregador'), ''),
+        nullif(btrim(coalesce(p_dados ->> 'observacao', '')), ''),
+        auth.uid(), v_login,
+        coalesce(nullif(v_recebedor, ''), v_nome)
+    ) returning id into v_id;
+
+    perform public.portaria_log('MERCADORIA', 'CHEGADA REGISTRADA', v_id::text,
+        v_dest || case when v_empresa <> '' then ' | ' || v_empresa else '' end
+               || ' | recebido por: ' || coalesce(nullif(v_recebedor, ''), v_nome, '-'));
+
+    return v_id;
+end;
+$fn$;
+
+
+-- ==================== ARQUIVO 19/19: 20260916001900_rls_desempenho.sql ====================
+
+-- ============================================================================
+-- 0019 - RLS: AVALIAR A PERMISSAO UMA VEZ POR CONSULTA, NAO UMA VEZ POR LINHA
+--
+-- Sintoma: busca por CPF/placa nao preenchia nada e a grade falhava em
+-- producao com "canceling statement due to statement timeout" (57014).
+--
+-- Causa: as policies chamavam `has_department('portaria')` direto. A funcao e
+-- SECURITY DEFINER, o planejador nao consegue embuti-la, e ela roda de novo
+-- para CADA linha lida. Com os 26 mil acessos migrados do desktop, a busca da
+-- ultima visita levava 8,4 s como usuario logado (0,1 s sem RLS) - e o papel
+-- `authenticated` do Supabase corta a consulta em 8 s. A busca "nao achava"
+-- porque o banco desistia antes de responder.
+--
+-- Correcao recomendada pelo Supabase: `(select has_department('portaria'))`.
+-- Como subconsulta sem dependencia da linha, vira um InitPlan - calculada uma
+-- vez e reaproveitada. A REGRA NAO MUDA: mesmas funcoes, mesmos argumentos; so
+-- muda quantas vezes sao chamadas. Vale tambem para is_department_admin,
+-- is_platform_admin e auth.uid().
+--
+-- Reescreve as policies existentes em vez de repeti-las uma a uma: assim a
+-- 0004, a 0007, a 0014 etc. continuam sendo a fonte da regra, e esta migracao
+-- continua certa se alguma delas mudar. Idempotente - o que ja esta embrulhado
+-- em SELECT nao e embrulhado de novo.
+-- ============================================================================
+
+do $do$
+declare
+    p        record;
+    v_using  text;
+    v_check  text;
+    v_sql    text;
+begin
+    for p in
+        select schemaname, tablename, policyname, qual, with_check
+          from pg_policies
+         where schemaname in ('public', 'storage')
+    loop
+        v_using := p.qual;
+        v_check := p.with_check;
+
+        -- has_department('x'::text) / is_department_admin('x'::text)
+        v_using := regexp_replace(v_using,
+            '(?<!SELECT )(?<!SELECT public\.)(public\.)?(has_department|is_department_admin)\(''([a-z_]+)''::text\)',
+            '(select public.\2(''\3''::text))', 'g');
+        v_check := regexp_replace(v_check,
+            '(?<!SELECT )(?<!SELECT public\.)(public\.)?(has_department|is_department_admin)\(''([a-z_]+)''::text\)',
+            '(select public.\2(''\3''::text))', 'g');
+
+        -- is_platform_admin()
+        v_using := regexp_replace(v_using,
+            '(?<!SELECT )(?<!SELECT public\.)(public\.)?is_platform_admin\(\)',
+            '(select public.is_platform_admin())', 'g');
+        v_check := regexp_replace(v_check,
+            '(?<!SELECT )(?<!SELECT public\.)(public\.)?is_platform_admin\(\)',
+            '(select public.is_platform_admin())', 'g');
+
+        -- auth.uid()
+        v_using := regexp_replace(v_using, '(?<!SELECT )auth\.uid\(\)', '(select auth.uid())', 'g');
+        v_check := regexp_replace(v_check, '(?<!SELECT )auth\.uid\(\)', '(select auth.uid())', 'g');
+
+        if v_using is not distinct from p.qual and v_check is not distinct from p.with_check then
+            continue;
+        end if;
+
+        v_sql := format('alter policy %I on %I.%I', p.policyname, p.schemaname, p.tablename);
+        if v_using is not null then
+            v_sql := v_sql || format(' using (%s)', v_using);
+        end if;
+        if v_check is not null then
+            v_sql := v_sql || format(' with check (%s)', v_check);
+        end if;
+
+        begin
+            execute v_sql;
+        exception when insufficient_privilege then
+            -- storage.objects pertence ao supabase_storage_admin em alguns
+            -- projetos. Fica como esta: nao e o caminho lento (poucas fotos).
+            raise notice 'policy % em %.% mantida (sem privilegio para alterar)',
+                p.policyname, p.schemaname, p.tablename;
+        end;
+    end loop;
+end;
+$do$;
