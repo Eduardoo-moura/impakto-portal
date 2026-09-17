@@ -1,7 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const ROTAS_PUBLICAS = ["/login", "/auth"];
+/**
+ * `/api/v1` nao entra aqui de proposito: ela nao se autentica por sessao, e sim
+ * por chave de API (`x-api-key`), conferida na propria rota. Passando por esta
+ * porta, todo sistema externo levava 307 para /login - ele nao tem cookie - e a
+ * API ficava inalcancavel de fora do navegador.
+ */
+const ROTAS_PUBLICAS = ["/login", "/auth", "/api/v1"];
 
 /**
  * Renova a sessao a cada request e barra rota privada sem usuario.
