@@ -195,10 +195,49 @@ export async function verificarDisponibilidade(): Promise<SaudeCadastro> {
   }
 }
 
+/**
+ * O cadastro sem o veredito.
+ *
+ * "Aprovado" e "reprovado" dizem por que a empresa aceitou ou recusou aquele
+ * motorista - triagem criminal, entrevista, ficha cadastral. Isso e informacao
+ * de quem responde pelo cadastro, nao de quem abre o portao: o porteiro segue
+ * vendo o nome, o veiculo e a placa para conferir e preencher a entrada, e o
+ * parecer so vai para o administrador (ver `consultarMotorista`).
+ *
+ * Os tres campos do parecer sao opcionais no tipo justamente para que a tela
+ * tenha de tratar a ausencia deles - e nao para que ela confie que virao.
+ */
+export type MotoristaVisivel = Omit<
+  MotoristaCadastrado,
+  "status" | "situacao" | "rotuloStatus"
+> &
+  Partial<Pick<MotoristaCadastrado, "status" | "situacao" | "rotuloStatus">>;
+
+/** Lista branca: o que sai daqui e o que esta escrito, nao "tudo menos". */
+export function semParecer(m: MotoristaCadastrado): MotoristaVisivel {
+  return {
+    protocolo: m.protocolo,
+    nome: m.nome,
+    cpf: m.cpf,
+    celular: m.celular,
+    placa: m.placa,
+    veiculo: m.veiculo,
+    modelo: m.modelo,
+    atualizadoEm: m.atualizadoEm,
+  };
+}
+
+/** O que a acao do servidor devolve para a tela - com ou sem o parecer. */
 export interface ConsultaMotorista {
   /** Achado por documento, por placa, ou nada. */
-  motorista: MotoristaCadastrado | null;
+  motorista: MotoristaVisivel | null;
   /** true quando a API nao esta configurada ou nao respondeu. */
+  indisponivel: boolean;
+}
+
+/** Resultado interno, ainda com o parecer. Nao atravessa a fronteira assim. */
+export interface ConsultaCompleta {
+  motorista: MotoristaCadastrado | null;
   indisponivel: boolean;
 }
 
@@ -209,7 +248,7 @@ export async function consultarCadastroExterno({
 }: {
   documento?: string | null;
   placa?: string | null;
-}): Promise<ConsultaMotorista> {
+}): Promise<ConsultaCompleta> {
   if (!configurada()) return { motorista: null, indisponivel: true };
 
   const doc = so(documento);

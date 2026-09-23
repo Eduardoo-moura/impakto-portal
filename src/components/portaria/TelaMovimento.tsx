@@ -12,7 +12,7 @@ import {
 import { marcarChegada } from "@/lib/agendamento/acoes";
 import { consultarMotorista } from "@/lib/motoristas/acoes";
 import { enviarFotoMotorista, type FotoEscolhida } from "@/lib/portaria/fotoMotorista";
-import type { ConsultaMotorista, MotoristaCadastrado } from "@/lib/motoristas/api";
+import type { ConsultaMotorista, MotoristaVisivel } from "@/lib/motoristas/api";
 import { DIAS_PENDENCIA_NA_GRADE, FUSO_PORTARIA } from "@/lib/portaria/constantes";
 import { formatarDocumento, normalizarDocumento, normalizarPlaca } from "@/lib/portaria/mascaras";
 import { Aviso } from "@/components/ui/Aviso";
@@ -198,7 +198,7 @@ export function TelaMovimento({
    */
   const preencher = (
     v: UltimaVisita | null,
-    cadastro: MotoristaCadastrado | null,
+    cadastro: MotoristaVisivel | null,
     manterPlaca: boolean,
   ) => {
     if (!v && !cadastro) return;
@@ -231,7 +231,7 @@ export function TelaMovimento({
   /** Mensagem que diz de ONDE vieram os dados que apareceram na tela. */
   const avisarOrigem = (
     achouLocal: boolean,
-    cadastro: MotoristaCadastrado | null,
+    cadastro: MotoristaVisivel | null,
     alvo: "placa" | "documento",
   ) => {
     if (achouLocal && cadastro) {

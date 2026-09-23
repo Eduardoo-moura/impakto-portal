@@ -1,6 +1,6 @@
 "use client";
 
-import type { MotoristaCadastrado } from "@/lib/motoristas/api";
+import type { MotoristaVisivel } from "@/lib/motoristas/api";
 import { formatarData } from "@/lib/portaria/datas";
 
 const ESTILO: Record<string, { fundo: string; texto: string; titulo: string }> = {
@@ -26,6 +26,13 @@ const ESTILO: Record<string, { fundo: string; texto: string; titulo: string }> =
   },
 };
 
+/** Quem nao e administrador ve o cadastro, nao o parecer sobre ele. */
+const SEM_PARECER = {
+  fundo: "border-borda bg-superficie-2",
+  texto: "text-texto-2",
+  titulo: "Encontrado no cadastro de motoristas",
+};
+
 /**
  * Parecer do cadastro externo de motoristas.
  *
@@ -33,11 +40,16 @@ const ESTILO: Record<string, { fundo: string; texto: string; titulo: string }> =
  * O porteiro continua podendo registrar a entrada de quem esta reprovado: quem
  * decide barrar alguem no portao e uma pessoa, com o contexto do momento, nao
  * uma tela. O que o sistema faz e nao deixar ninguem alegar que nao sabia.
+ *
+ * SO O ADMINISTRADOR VE O VEREDITO. Para os demais, `consultarMotorista` nao
+ * manda `situacao` nem `rotuloStatus`, e o que sobra e a confirmacao de que o
+ * motorista existe no cadastro, com nome, veiculo e placa para conferir o que
+ * foi preenchido. Este componente nao decide isso - ele so desenha o que veio.
  */
 export function ParecerCadastro({
   consulta,
 }: {
-  consulta: { motorista: MotoristaCadastrado | null; indisponivel: boolean } | null;
+  consulta: { motorista: MotoristaVisivel | null; indisponivel: boolean } | null;
 }) {
   if (!consulta) return null;
 
@@ -58,15 +70,19 @@ export function ParecerCadastro({
   }
 
   const m = consulta.motorista;
-  const e = ESTILO[m.situacao] ?? ESTILO.DESCONHECIDA;
+  // Sem parecer, nada de cor nem de titulo de situacao: verde e vermelho aqui
+  // SAO o veredito, e um cinza neutro nao diz o que nao foi dito.
+  const e = m.situacao ? (ESTILO[m.situacao] ?? ESTILO.DESCONHECIDA) : SEM_PARECER;
 
   return (
     <div className={`rounded-md border p-3 ${e.fundo}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className={`text-sm font-bold ${e.texto}`}>{e.titulo}</span>
-        <span className={`text-[11px] font-semibold uppercase tracking-wider ${e.texto}`}>
-          {m.rotuloStatus}
-        </span>
+        {m.rotuloStatus ? (
+          <span className={`text-[11px] font-semibold uppercase tracking-wider ${e.texto}`}>
+            {m.rotuloStatus}
+          </span>
+        ) : null}
       </div>
 
       <p className={`mt-1 text-sm ${e.texto}`}>

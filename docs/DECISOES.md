@@ -221,6 +221,22 @@ botão; o administrador da plataforma trata tudo em `/admin/sugestoes`.
 - **O setor sai da URL** (primeiro trecho: portaria, compras, portal…), sem pedir para a pessoa
   escolher. A query string é descartada: filtro de relatório pode carregar nome ou documento.
 
+## 17. Parecer do cadastro de motoristas: só o administrador vê
+
+A consulta à API de motoristas devolve o status do cadastro (aprovado, em análise, reprovado).
+Esse veredito conta **por que** a empresa aceitou ou recusou o motorista — triagem criminal,
+entrevista, ficha cadastral — e passou a ser restrito ao administrador (do departamento ou da
+plataforma).
+
+- **O corte é no servidor, não na tela.** `consultarMotorista` remove `status`, `situacao` e
+  `rotuloStatus` antes de responder a quem não é administrador: esconder só na renderização
+  deixaria o parecer no payload da ação, visível no F12.
+- **O porteiro continua vendo o cadastro**, sem o veredito: nome, veículo, placa e protocolo, que
+  é o que ele usa para conferir e preencher a entrada. "Não encontrado" e "cadastro indisponível"
+  continuam aparecendo para todo mundo — são sobre a consulta, não sobre a pessoa.
+- **Para o administrador nada mudou**: cor, título e o aviso de que a entrada de reprovado pode
+  ser registrada mesmo assim (decisão de quem está no portão, §4.2 do PROJETO-WEB).
+
 ## Lacunas que precisam de decisão do usuário
 
 Herdadas do §13 do PROJETO-WEB, atualizadas para esta implementação:
