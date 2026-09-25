@@ -32,6 +32,7 @@ Um cabeçalho ou o outro, como preferir:
 ```
 X-API-Key: impakto_sk_SEU_TOKEN
 ```
+
 ```
 Authorization: Bearer impakto_sk_SEU_TOKEN
 ```
@@ -76,15 +77,16 @@ Resposta (os números são de exemplo):
 Entradas e saídas de veículos e pessoas. **Sem período informado, devolve os últimos 7 dias** —
 nunca a base inteira.
 
-| Parâmetro   | Descrição                                                | Exemplo       |
-| ----------- | -------------------------------------------------------- | ------------- |
-| `de`        | Data inicial (`AAAA-MM-DD`)                               | `2026-09-01`  |
-| `ate`       | Data final, **inclusiva**                                 | `2026-09-17`  |
-| `dentro`    | `true` = só quem ainda não registrou saída                | `true`        |
-| `placa`     | Placa; espaço e hífen são ignorados                       | `GCT6604`     |
-| `documento` | CPF ou RG, só dígitos                                     | `52998224725` |
-| `pagina`    | Página, a partir de 1 (padrão `1`)                        | `2`           |
-| `limite`    | Linhas por página: padrão `100`, máximo `500`             | `250`         |
+| Parâmetro   | Descrição                                     | Exemplo       |
+| ----------- | --------------------------------------------- | ------------- |
+| `de`        | Data inicial (`AAAA-MM-DD`)                   | `2026-09-01`  |
+| `ate`       | Data final, **inclusiva**                     | `2026-09-17`  |
+| `dentro`    | `true` = só quem ainda não registrou saída    | `true`        |
+| `placa`     | Placa; espaço e hífen são ignorados           | `GCT6604`     |
+| `documento` | CPF, só dígitos                               | `52998224725` |
+| `fotos`     | `true` = inclui a foto do motorista (§ 3.1.1) | `true`        |
+| `pagina`    | Página, a partir de 1 (padrão `1`)            | `2`           |
+| `limite`    | Linhas por página: padrão `100`, máximo `500` | `250`         |
 
 ```bash
 curl -H "x-api-key: $TOKEN" \
@@ -138,6 +140,40 @@ Sobre os campos:
 
 Placa ou documento que não existem no cadastro devolvem **200 com `dados: []`**, não 404.
 
+#### 3.1.1 Foto do motorista (`fotos=true`)
+
+A foto só vem quando pedida. Com `fotos=true`, cada acesso ganha o campo `foto`:
+
+```bash
+curl -H "x-api-key: $TOKEN" \
+  "https://impakto-portal.vercel.app/api/v1/portaria/acessos?documento=17692089841&fotos=true"
+```
+
+```json
+{
+  "id": 104372,
+  "nome_snapshot": "RAQUEL APARECIDA DA MOTA",
+  "...": "demais campos como acima",
+  "foto": {
+    "url": "https://<projeto>.supabase.co/storage/v1/object/sign/portaria-fotos/pessoas/…?token=…",
+    "expira_em": "2026-09-25T14:10:00.000Z",
+    "tirada_em": "2026-09-14T10:02:41+00:00",
+    "largura": 720,
+    "altura": 960
+  }
+}
+```
+
+- **É a foto que valia naquela entrada**, não a de hoje. Mesmo raciocínio dos `_snapshot`: se o
+  motorista tirou foto nova depois, os acessos antigos continuam com a antiga.
+- **`foto: null`**: a entrada não tem foto. É o caso dos registros de antes da foto existir, dos que
+  vieram do sistema antigo e de quando a webcam falhou no balcão.
+- **A `url` vale 10 minutos** (`expira_em`). Baixe a imagem logo e guarde do seu lado, se precisar.
+  Não salve a URL: depois disso ela responde erro. Para uma nova, consulte de novo.
+- **Formato:** WebP (`image/webp`), em geral entre 50 e 150 KB.
+- **Só a foto do motorista.** A foto dos acompanhantes não vem.
+- A foto é dado pessoal. Peça `fotos=true` só quando for usar a imagem.
+
 ### 3.2 `GET /portaria/mercadorias`
 
 Encomendas recebidas na portaria e sua baixa. Sem período, os últimos 7 dias pela data de chegada.
@@ -183,11 +219,11 @@ Encomendas recebidas na portaria e sua baixa. Sem período, os últimos 7 dias p
 
 Contadores do dia, para painel. Não aceita parâmetros.
 
-| Campo                   | Significado                                          |
-| ----------------------- | ---------------------------------------------------- |
-| `entradas_hoje`         | Entradas registradas hoje                            |
-| `dentro_agora`          | Entrou hoje e ainda não registrou saída              |
-| `mercadorias_pendentes` | Encomendas ainda não retiradas, de qualquer data     |
+| Campo                   | Significado                                      |
+| ----------------------- | ------------------------------------------------ |
+| `entradas_hoje`         | Entradas registradas hoje                        |
+| `dentro_agora`          | Entrou hoje e ainda não registrou saída          |
+| `mercadorias_pendentes` | Encomendas ainda não retiradas, de qualquer data |
 
 `dentro_agora` conta **só quem entrou hoje**. Registros antigos sem saída não entram na conta: eles
 continuam no sistema, como pendência, mas não dizem quem está na planta agora.
@@ -202,14 +238,14 @@ continuam no sistema, como pendência, mas não dizem quem está na planta agora
 X-RateLimit-Remaining: 117
 ```
 
-| Status | Quando acontece                          | O que fazer                                                 |
-| ------ | ---------------------------------------- | ----------------------------------------------------------- |
-| `401`  | Sem chave, inválida, revogada ou expirada | Confira o cabeçalho e se a chave continua ativa no portal    |
-| `403`  | A chave é de outro módulo                 | Use a chave do módulo que você está consultando              |
-| `404`  | Recurso inexistente                       | A resposta traz `disponiveis` com os recursos válidos        |
-| `405`  | `POST`, `PUT`, `DELETE`                   | A API é só de leitura                                        |
-| `429`  | Passou de 120 por minuto                  | Espere o `Retry-After` (60 s) e reduza a frequência          |
-| `500`  | Falha ao consultar                        | Tente de novo; se insistir, avise quem mantém o portal       |
+| Status | Quando acontece                           | O que fazer                                               |
+| ------ | ----------------------------------------- | --------------------------------------------------------- |
+| `401`  | Sem chave, inválida, revogada ou expirada | Confira o cabeçalho e se a chave continua ativa no portal |
+| `403`  | A chave é de outro módulo                 | Use a chave do módulo que você está consultando           |
+| `404`  | Recurso inexistente                       | A resposta traz `disponiveis` com os recursos válidos     |
+| `405`  | `POST`, `PUT`, `DELETE`                   | A API é só de leitura                                     |
+| `429`  | Passou de 120 por minuto                  | Espere o `Retry-After` (60 s) e reduza a frequência       |
+| `500`  | Falha ao consultar                        | Tente de novo; se insistir, avise quem mantém o portal    |
 
 O corpo do erro sempre traz `erro` em texto e, no 401, um `motivo` (`ausente`, `chave_invalida`,
 `chave_expirada`, `limite_excedido`).
@@ -230,8 +266,8 @@ O corpo do erro sempre traz `erro` em texto e, no 401, um `motivo` (`ausente`, `
   cabe folgado no limite.
 - **Uma chave por sistema.** Assim dá para revogar uma integração sem derrubar as outras. Revogar é
   imediato, no mesmo botão **API REST**.
-- **Dado pessoal.** `acessos` devolve nome, CPF e celular. Guarde só o necessário e pelo tempo
-  necessário (LGPD).
+- **Dado pessoal.** `acessos` devolve nome, CPF, celular e, com `fotos=true`, o rosto do
+  motorista. Guarde só o necessário e pelo tempo necessário (LGPD).
 
 ---
 

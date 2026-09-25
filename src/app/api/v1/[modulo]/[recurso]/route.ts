@@ -4,9 +4,10 @@ import {
   LIMITE_LINHAS_MAXIMO,
   LIMITE_LINHAS_PADRAO,
   recursosDoModulo,
+  VALIDADE_URL_FOTO,
 } from "@/lib/api/catalogo";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { FUSO_PORTARIA } from "@/lib/portaria/constantes";
+import { BUCKET_FOTOS, FUSO_PORTARIA } from "@/lib/portaria/constantes";
 import { fimExclusivo, hojeNoFuso, inicioDoDia, somarDias } from "@/lib/portaria/datas";
 import { normalizarDocumento, normalizarPlaca } from "@/lib/portaria/mascaras";
 
@@ -37,6 +38,69 @@ function periodo(url: URL) {
   const ate = url.searchParams.get("ate") || hojeNoFuso();
   const de = url.searchParams.get("de") || somarDias(ate, -6);
   return { de, ate };
+}
+
+interface FotoDaApi {
+  url: string | null;
+  expira_em: string;
+  tirada_em: string;
+  largura: number | null;
+  altura: number | null;
+}
+
+/**
+ * Foto do motorista em cada acesso: a que valia na entrada (`pessoa_foto_id`),
+ * nao a vigente hoje - o acesso e registro historico, como os `_snapshot`.
+ *
+ * Duas consultas simples em vez de embed, pelo mesmo motivo de
+ * `buscarFotoVigente`: o PostgREST enxerga mais de um caminho entre acesso,
+ * pessoa e foto. As URLs saem num lote so, nao uma ida ao Storage por linha.
+ */
+async function anexarFotos(
+  supabase: ReturnType<typeof supabaseAdmin>,
+  linhas: Record<string, unknown>[],
+): Promise<Record<string, unknown>[]> {
+  const ids = [
+    ...new Set(linhas.map((l) => l.pessoa_foto_id).filter((id): id is number => id != null)),
+  ];
+
+  const fotos = new Map<number, FotoDaApi>();
+  if (ids.length > 0) {
+    const { data, error } = await supabase
+      .from("portaria_pessoa_foto")
+      .select("id, caminho, criado_em, largura, altura")
+      .in("id", ids);
+    if (error) throw error;
+
+    const registros = data ?? [];
+    const { data: assinadas, error: erroAssinatura } = await supabase.storage
+      .from(BUCKET_FOTOS)
+      .createSignedUrls(
+        registros.map((f) => f.caminho),
+        VALIDADE_URL_FOTO,
+      );
+    if (erroAssinatura) throw erroAssinatura;
+
+    const urlPorCaminho = new Map(
+      (assinadas ?? []).map((a) => [a.path, a.error ? null : a.signedUrl]),
+    );
+    const expiraEm = new Date(Date.now() + VALIDADE_URL_FOTO * 1000).toISOString();
+
+    for (const f of registros) {
+      fotos.set(f.id, {
+        url: urlPorCaminho.get(f.caminho) ?? null,
+        expira_em: expiraEm,
+        tirada_em: f.criado_em,
+        largura: f.largura,
+        altura: f.altura,
+      });
+    }
+  }
+
+  return linhas.map(({ pessoa_foto_id, ...resto }) => ({
+    ...resto,
+    foto: pessoa_foto_id != null ? (fotos.get(pessoa_foto_id as number) ?? null) : null,
+  }));
 }
 
 /** Filtro que nao casa com nenhum cadastro: lista vazia, nao erro. */
@@ -114,10 +178,14 @@ export async function GET(
     if (modulo === "portaria" && recurso === "acessos") {
       const { de, ate } = periodo(url);
       const p = paginacao(url);
+      // Foto e dado pessoal pesado: so vem quando pedida.
+      const comFotos = url.searchParams.get("fotos") === "true";
 
       let q = supabase
         .from("portaria_acesso")
-        .select(COLUNAS_ACESSO, { count: "exact" })
+        .select(comFotos ? `${COLUNAS_ACESSO}, pessoa_foto_id` : COLUNAS_ACESSO, {
+          count: "exact",
+        })
         .gte("entrada_em", inicioDoDia(de))
         .lt("entrada_em", fimExclusivo(ate))
         .order("entrada_em", { ascending: false })
@@ -152,6 +220,8 @@ export async function GET(
       const { data, count, error } = await q;
       if (error) throw error;
 
+      const linhas = (data ?? []) as unknown as Record<string, unknown>[];
+
       return NextResponse.json(
         {
           modulo,
@@ -160,7 +230,7 @@ export async function GET(
           pagina: p.pagina,
           porPagina: p.limite,
           total: count ?? 0,
-          dados: data ?? [],
+          dados: comFotos ? await anexarFotos(supabase, linhas) : linhas,
         },
         { headers: cabecalhos },
       );

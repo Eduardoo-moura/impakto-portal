@@ -33,6 +33,11 @@ export const RECURSOS_POR_MODULO: Record<string, RecursoApi[]> = {
         { nome: "dentro", descricao: "true = so quem ainda nao registrou saida", exemplo: "true" },
         { nome: "placa", descricao: "Placa normalizada (sem espaco ou hifen)", exemplo: "GCT6604" },
         { nome: "documento", descricao: "RG ou CPF, so digitos", exemplo: "52998224725" },
+        {
+          nome: "fotos",
+          descricao: "true = inclui a foto do motorista na entrada (URL temporaria de 10 min)",
+          exemplo: "true",
+        },
         { nome: "pagina", descricao: "Pagina, a partir de 1", exemplo: "1" },
         { nome: "limite", descricao: "Linhas por pagina (max. 500)", exemplo: "100" },
       ],
@@ -72,3 +77,6 @@ export const LIMITE_POR_MINUTO = 120;
 
 export const LIMITE_LINHAS_PADRAO = 100;
 export const LIMITE_LINHAS_MAXIMO = 500;
+
+/** Validade, em segundos, da URL assinada da foto entregue pela API. */
+export const VALIDADE_URL_FOTO = 600;
