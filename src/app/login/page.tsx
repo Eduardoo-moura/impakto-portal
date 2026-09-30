@@ -46,6 +46,19 @@ export default async function PaginaLogin({
               </Aviso>
             ) : null}
 
+            {erro === "link-expirado" ? (
+              <Aviso tom="atencao" className="mb-4">
+                O link de redefinicao venceu ou ja foi usado. Peca outro em &quot;Esqueci minha
+                senha&quot;.
+              </Aviso>
+            ) : null}
+
+            {erro === "link-invalido" ? (
+              <Aviso tom="atencao" className="mb-4">
+                Este link nao esta completo. Abra o endereco inteiro que veio no e-mail.
+              </Aviso>
+            ) : null}
+
             <FormularioLogin proximo={proximo || "/portal"} />
           </div>
         </div>

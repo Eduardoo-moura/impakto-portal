@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { entrar, type EstadoFormulario } from "@/lib/auth/acoes";
@@ -49,6 +50,14 @@ export function FormularioLogin({ proximo }: { proximo: string }) {
       {estado.erro ? <Aviso tom="erro">{estado.erro}</Aviso> : null}
 
       <BotaoEntrar />
+
+      {/* Abaixo do botao de proposito: quem esquece a senha ja tentou entrar. */}
+      <Link
+        href="/login/esqueci-senha"
+        className="text-center text-sm font-semibold text-marca-contraste"
+      >
+        Esqueci minha senha
+      </Link>
     </form>
   );
 }

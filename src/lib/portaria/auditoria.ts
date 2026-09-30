@@ -46,10 +46,16 @@ export async function registrarAuditoria(evento: EventoAuditoria): Promise<void>
 }
 
 /**
- * LOGIN RECUSADO acontece antes de existir sessao - equivalente ao
- * `RegistrarComo(login, nome, ...)` do Auditoria.cs. Precisa da service role.
+ * Evento anterior a sessao - equivalente ao `RegistrarComo(login, nome, ...)`
+ * do Auditoria.cs. Precisa da service role: sem usuario nenhum, o RLS nao tem
+ * o que autorizar.
  */
-export async function registrarLoginRecusado(login: string, motivo: string): Promise<void> {
+async function registrarSemSessao(
+  login: string,
+  tipo: TipoAuditoria,
+  acao: string,
+  detalhe: string,
+): Promise<void> {
   try {
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return;
     await supabaseAdmin()
@@ -58,12 +64,25 @@ export async function registrarLoginRecusado(login: string, motivo: string): Pro
         usuario_id: null,
         usuario_login: login.toUpperCase(),
         usuario_nome: null,
-        tipo: "ACESSO",
-        acao: "LOGIN RECUSADO",
+        tipo,
+        acao,
         registro: login.toUpperCase(),
-        detalhe: motivo,
+        detalhe,
       });
   } catch (erro) {
-    console.warn("[auditoria] falha ao gravar login recusado", erro);
+    console.warn("[auditoria] falha ao gravar evento sem sessao", acao, erro);
   }
+}
+
+export async function registrarLoginRecusado(login: string, motivo: string): Promise<void> {
+  await registrarSemSessao(login, "ACESSO", "LOGIN RECUSADO", motivo);
+}
+
+/**
+ * Pedido de redefinicao de senha. Fica na trilha mesmo quando nenhum e-mail
+ * sai: e por aqui que o administrador ve tentativa em cima de login que nao
+ * existe, e tambem o porteiro que pediu e nao tem e-mail no cadastro.
+ */
+export async function registrarPedidoDeSenha(login: string, detalhe: string): Promise<void> {
+  await registrarSemSessao(login, "USUARIO", "SENHA - LINK PEDIDO", detalhe);
 }

@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseAdmin, supabaseServidor } from "@/lib/supabase/server";
-import { registrarAuditoria, registrarLoginRecusado } from "@/lib/portaria/auditoria";
+import {
+  registrarAuditoria,
+  registrarLoginRecusado,
+  registrarPedidoDeSenha,
+} from "@/lib/portaria/auditoria";
+import { urlBase } from "@/lib/api/url";
 import { DOMINIO_LOGIN, SENHA_MINIMA } from "@/lib/portaria/constantes";
 
 export interface EstadoFormulario {
@@ -129,6 +134,54 @@ export async function entrar(
 
   revalidatePath("/", "layout");
   redirect(perfil?.must_change_password ? "/trocar-senha" : destino);
+}
+
+/**
+ * Resposta unica do "esqueci minha senha". Nunca diz se o login existe nem se
+ * ha e-mail cadastrado: a tela seria, de graca, uma lista de usuarios validos.
+ */
+const AVISO_REDEFINICAO =
+  "Se este usuario tiver e-mail cadastrado, o link de redefinicao chega em alguns minutos. " +
+  "Confira tambem a caixa de spam. Sem e-mail no cadastro, quem redefine e o administrador.";
+
+/**
+ * Envia o link de redefinicao para o e-mail do CADASTRO - o usuario nao escolhe
+ * o destino, senao bastaria conhecer um login para desviar a conta de alguem.
+ *
+ * Quem ainda usa e-mail interno (`login@DOMINIO_LOGIN`) nao recebe nada: aquele
+ * endereco nao existe em servidor nenhum. O pedido vai para a trilha assim
+ * mesmo, para o administrador ver quem precisa de e-mail de verdade no perfil.
+ */
+export async function pedirRedefinicaoSenha(
+  _estado: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const identificador = String(formData.get("identificador") ?? "").trim();
+  if (!identificador) return { erro: "Informe seu usuario ou e-mail." };
+
+  const email = await emailDoIdentificador(identificador);
+
+  if (email.endsWith(`@${DOMINIO_LOGIN}`)) {
+    await registrarPedidoDeSenha(identificador, "sem e-mail real no cadastro: nada enviado");
+    return { ok: AVISO_REDEFINICAO };
+  }
+
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    // A rota confere o token e cria a sessao curta que permite trocar a senha.
+    redirectTo: `${await urlBase()}/auth/confirmar`,
+  });
+
+  // O erro (e-mail inexistente, limite de envio do provedor) fica no log e na
+  // trilha; para a tela a resposta e sempre a mesma.
+  if (error) console.warn("[senha] falha ao enviar link de redefinicao", error.message);
+
+  await registrarPedidoDeSenha(
+    identificador,
+    error ? `falha no envio: ${error.message}` : "link enviado para o e-mail do cadastro",
+  );
+
+  return { ok: AVISO_REDEFINICAO };
 }
 
 export async function sair(): Promise<void> {
