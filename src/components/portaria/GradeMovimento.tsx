@@ -11,6 +11,16 @@ import type { LinhaGrade } from "@/lib/tipos/database";
 const simNao = (v: boolean | null) => (v === null ? "" : v ? "SIM" : "NAO");
 
 /**
+ * Comparacao tolerante: sem acento e sem caixa. O porteiro digita "jose" e
+ * acha "JOSÉ"; digita "veiculo" e acha "VEÍCULO".
+ */
+const paraBusca = (t: string | null | undefined) =>
+  (t ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+
+/**
  * Grade do movimento. Duas origens somadas (PROJETO-WEB 4.5):
  *   1. tudo que entrou hoje;
  *   2. tudo sem saida nos ultimos 3 dias - e o que faz o veiculo que pernoita
@@ -30,19 +40,34 @@ export function GradeMovimento({
   onAtualizar: () => void;
   onSaida: (id: number, forcar: boolean) => Promise<{ ok: boolean; conflito?: boolean; erro?: string }>;
   onSelecionarHistorico: (linha: LinhaGrade) => void;
-  /** Duplo clique: painel lateral com o registro completo. */
+  /** Clique na linha: painel lateral com o registro completo. */
   onAbrirDetalhe: (linha: LinhaGrade) => void;
 }) {
   const [ocultarSaidas, setOcultarSaidas] = useState(true);
+  const [busca, setBusca] = useState("");
   const [selecionada, setSelecionada] = useState<number | null>(null);
   const [confirmando, setConfirmando] = useState<LinhaGrade | null>(null);
   const [conflito, setConflito] = useState<LinhaGrade | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
-  const visiveis = useMemo(
-    () => (ocultarSaidas ? linhas.filter((l) => !l.saida_em) : linhas),
-    [linhas, ocultarSaidas],
-  );
+  /**
+   * Pesquisa no que ja esta na tela - hoje mais as pendencias dos ultimos dias.
+   * Nao vai ao banco: a grade e pequena, e o porteiro quer o filtro respondendo
+   * enquanto digita. Para procurar visita antiga existe a busca por CPF/placa,
+   * que consulta o historico inteiro.
+   */
+  const visiveis = useMemo(() => {
+    const base = ocultarSaidas ? linhas.filter((l) => !l.saida_em) : linhas;
+    const termo = paraBusca(busca).trim();
+    if (!termo) return base;
+
+    // varios termos: todos precisam casar ("jose hr" acha JOSE de caminhao HR)
+    const termos = termo.split(/\s+/);
+    return base.filter((l) => {
+      const alvo = [l.nome, l.empresa, l.tipo_veiculo].map(paraBusca).join(" ");
+      return termos.every((t) => alvo.includes(t));
+    });
+  }, [linhas, ocultarSaidas, busca]);
 
   const dentro = linhas.filter((l) => !l.saida_em).length;
 
@@ -57,9 +82,25 @@ export function GradeMovimento({
   };
 
   return (
+    // `data-abre-detalhe`: clicar em qualquer canto desta grade (linha, filtro,
+    // ATUALIZAR, SAIDA) mexe com o painel lateral em vez de fecha-lo. Fechar no
+    // caminho reajustaria a tela e o clique se perderia no meio.
+    <div data-abre-detalhe className="flex min-h-0 flex-col">
     <Cartao
       titulo={`Movimento — ${dentro} dentro / ${linhas.length} no periodo`}
       densidade="compacto"
+      centro={
+        <div className="relative w-full max-w-sm">
+          <input
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Pesquisar motorista, empresa ou tipo de veiculo"
+            aria-label="Pesquisar na grade do dia"
+            className="w-full rounded-md border border-borda-forte bg-superficie px-3 py-1 text-sm text-texto placeholder:text-texto-fraco"
+          />
+        </div>
+      }
       acoes={
         <>
           <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-texto-2">
@@ -115,8 +156,17 @@ export function GradeMovimento({
             {visiveis.length === 0 ? (
               <tr>
                 <td colSpan={12} className="px-3 py-8 text-center text-sm text-texto-suave">
-                  Nenhum movimento no periodo (hoje + pendencias dos ultimos{" "}
-                  {DIAS_PENDENCIA_NA_GRADE} dias).
+                  {busca.trim() ? (
+                    <>
+                      Nada encontrado para <strong>{busca}</strong> no movimento do dia. A busca
+                      por CPF ou placa, ao lado, procura no historico inteiro.
+                    </>
+                  ) : (
+                    <>
+                      Nenhum movimento no periodo (hoje + pendencias dos ultimos{" "}
+                      {DIAS_PENDENCIA_NA_GRADE} dias).
+                    </>
+                  )}
                 </td>
               </tr>
             ) : (
@@ -132,8 +182,8 @@ export function GradeMovimento({
                 return (
                   <tr
                     key={l.id}
-                    onClick={() => setSelecionada(l.id)}
-                    onDoubleClick={() => {
+                    onClick={() => {
+                      setSelecionada(l.id);
                       onSelecionarHistorico(l);
                       onAbrirDetalhe(l);
                     }}
@@ -188,8 +238,8 @@ export function GradeMovimento({
 
       <p className="mt-2 text-xs text-texto-suave">
         <span className="amostra-pendencia mr-1 inline-block h-3 w-3 rounded-sm align-middle" />
-        Pendencia de dia anterior. Clique para selecionar; <strong>duplo clique</strong> abre o
-        registro completo ao lado.
+        Pendencia de dia anterior. <strong>Clique na linha</strong> para abrir o registro
+        completo ao lado.
       </p>
 
       {/* Confirmacao antes de registrar saida (4.10). A de pendencia antiga diz
@@ -227,5 +277,6 @@ export function GradeMovimento({
         }}
       />
     </Cartao>
+    </div>
   );
 }

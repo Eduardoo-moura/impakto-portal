@@ -13,6 +13,7 @@ import { formatarCelular, formatarDocumento, maiusculas } from "@/lib/portaria/m
 import { FUSO_PORTARIA } from "@/lib/portaria/constantes";
 import { Campo } from "@/components/ui/Campo";
 import { Aviso } from "@/components/ui/Aviso";
+import { Modal } from "@/components/ui/Modal";
 import { urlDaFoto } from "@/lib/portaria/fotoMotorista";
 
 /** Motivos comuns, para o porteiro nao ter de escrever com pressa. */
@@ -141,18 +142,35 @@ export function DetalheAcesso({
   const [urlFoto, setUrlFoto] = useState<string | null>(null);
   const [excluindo, setExcluindo] = useState(false);
   const [motivoExclusao, setMotivoExclusao] = useState("");
+  /** Foto aberta em tamanho grande, na propria tela. */
+  const [ampliada, setAmpliada] = useState(false);
+
+  /**
+   * So a leitura mais recente escreve na tela. Abrir um registro e ja abrir
+   * outro dispara duas cargas, e a URL da foto e um segundo `await`: sem esta
+   * trava, a foto que chegasse por ultimo - a do registro anterior - ficaria
+   * no painel ao lado dos dados de outra pessoa. Rosto trocado no portao e
+   * pior do que painel vazio.
+   */
+  const leituraAtual = useRef(0);
 
   const carregar = useCallback(async () => {
     if (acessoId === null) return;
+    const leitura = ++leituraAtual.current;
     setCarregando(true);
     const { data } = await supabase
       .from("portaria_acesso")
       .select(COLUNAS)
       .eq("id", acessoId)
       .maybeSingle();
+    if (leitura !== leituraAtual.current) return;
+
     const registro = (data as unknown as AcessoCompleto) ?? null;
     setAcesso(registro);
-    setUrlFoto(registro?.foto ? await urlDaFoto(registro.foto.caminho) : null);
+    const url = registro?.foto ? await urlDaFoto(registro.foto.caminho) : null;
+    if (leitura !== leituraAtual.current) return;
+
+    setUrlFoto(url);
     setCarregando(false);
   }, [supabase, acessoId]);
 
@@ -163,42 +181,59 @@ export function DetalheAcesso({
     setMotivo("");
     setExcluindo(false);
     setMotivoExclusao("");
+    setAmpliada(false);
     setErroSaida(null);
     setQuando(agoraParaCampo());
     void carregar();
   }, [carregar]);
 
   // onFechar costuma ser arrow inline, recriada a cada render do pai: guardar
-  // em ref evita reassinar os ouvintes a cada tecla digitada la fora.
+  // em ref evita reassinar os ouvintes a cada tecla digitada la fora. Pelo
+  // mesmo motivo `ampliada` entra em ref: os ouvintes so a consultam.
   const fechar = useRef(onFechar);
+  const fotoAmpliada = useRef(ampliada);
   useEffect(() => {
     fechar.current = onFechar;
+    fotoAmpliada.current = ampliada;
   });
 
   useEffect(() => {
     if (acessoId === null) return;
 
+    // Com a foto ampliada por cima, Esc e clique fora sao dela: fecham so a
+    // ampliacao e o painel continua onde estava.
     const aoTeclar = (e: KeyboardEvent) => {
-      if (e.key === "Escape") fechar.current();
+      if (e.key === "Escape" && !fotoAmpliada.current) fechar.current();
     };
 
     /**
      * Clique fora fecha - sem engolir o clique.
      *
-     * Um `mousedown` no documento, e nao uma capa transparente por cima da
-     * tela: o painel nao e modal, a grade continua util atras dele. Com a capa,
-     * o primeiro clique so serviria para fechar; assim ele fecha E chega na
-     * grade, e o duplo clique em outra linha ja abre a proxima.
+     * Um ouvinte no documento, e nao uma capa transparente por cima da tela: o
+     * painel nao e modal, a grade continua util atras dele. Com a capa, o
+     * primeiro clique so serviria para fechar.
+     *
+     * `click`, nao `mousedown`: fechando no botao do mouse descendo, a tela se
+     * reajustava antes de o clique terminar, o alvo saia de baixo do cursor e o
+     * clique se perdia - marcar "ocultar saidas" com o painel aberto nao
+     * funcionava. No `click` o controle ja fez o que tinha de fazer.
      */
     const aoClicar = (e: MouseEvent) => {
-      if (!painel.current?.contains(e.target as Node)) fechar.current();
+      if (fotoAmpliada.current) return;
+      const alvo = e.target as HTMLElement | null;
+      if (painel.current?.contains(alvo as Node)) return;
+      // Clique numa grade que abre detalhe nao fecha: o proprio clique ja troca
+      // o registro exibido. Fechar aqui faria a tela reajustar no meio do
+      // caminho e o clique nunca chegaria na linha.
+      if (alvo?.closest?.("[data-abre-detalhe]")) return;
+      fechar.current();
     };
 
     document.addEventListener("keydown", aoTeclar);
-    document.addEventListener("mousedown", aoClicar);
+    document.addEventListener("click", aoClicar);
     return () => {
       document.removeEventListener("keydown", aoTeclar);
-      document.removeEventListener("mousedown", aoClicar);
+      document.removeEventListener("click", aoClicar);
     };
   }, [acessoId]);
 
@@ -300,44 +335,31 @@ export function DetalheAcesso({
                 </span>
               </div>
 
-              <Bloco titulo="Movimento">
-                <Linha
-                  rotulo="Entrada"
-                  valor={
-                    acesso.entrada_em ? formatarDataHoraSegundos(acesso.entrada_em) : SEM_DATA
-                  }
-                />
-                <Linha rotulo="Registrada por" valor={acesso.usuario_entrada_login || "—"} />
-                <Linha
-                  rotulo="Saida"
-                  valor={acesso.saida_em ? formatarDataHoraSegundos(acesso.saida_em) : "—"}
-                />
-                <Linha rotulo="Saida por" valor={acesso.usuario_saida_login || "—"} />
-              </Bloco>
-
+              {/* O motorista vem primeiro: quem abre este painel esta
+                  conferindo QUEM entrou. A foto grande e o ponto da tela -
+                  o porteiro compara o rosto com quem esta na frente dele. */}
               <Bloco titulo="Motorista">
-                <Linha
-                  rotulo="Foto"
-                  valor={
-                    urlFoto && acesso.foto ? (
-                      <a
-                        href={urlFoto}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={`Foto registrada em ${formatarDataHoraSegundos(acesso.foto.criado_em)}`}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={urlFoto}
-                          alt={`Foto de ${acesso.nome_snapshot}`}
-                          className="h-24 w-24 rounded-md border border-borda object-cover"
-                        />
-                      </a>
-                    ) : (
-                      "sem foto"
-                    )
-                  }
-                />
+                {urlFoto && acesso.foto ? (
+                  // Amplia AQUI, sem abrir outra aba: a portaria trabalha numa
+                  // tela so, e aba nova deixa o porteiro perdido no navegador.
+                  <button
+                    type="button"
+                    onClick={() => setAmpliada(true)}
+                    title={`Foto registrada em ${formatarDataHoraSegundos(acesso.foto.criado_em)} — clique para ampliar`}
+                    className="mb-2 block w-full cursor-zoom-in"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={urlFoto}
+                      alt={`Foto de ${acesso.nome_snapshot}`}
+                      className="h-64 w-full rounded-md border border-borda bg-superficie-3 object-cover"
+                    />
+                  </button>
+                ) : (
+                  <p className="mb-2 flex h-24 items-center justify-center rounded-md border border-dashed border-borda bg-superficie-3 text-sm text-texto-suave">
+                    Sem foto registrada
+                  </p>
+                )}
                 <Linha rotulo="Nome" valor={acesso.nome_snapshot} />
                 <Linha
                   rotulo="CPF"
@@ -353,6 +375,8 @@ export function DetalheAcesso({
                 />
               </Bloco>
 
+              {/* Veiculo logo abaixo do motorista: a conferencia no portao e
+                  rosto, depois placa. Horarios e quem digitou vem depois. */}
               <Bloco titulo="Veiculo">
                 <Linha
                   rotulo="Placa"
@@ -361,10 +385,6 @@ export function DetalheAcesso({
                 <Linha rotulo="Tipo" valor={acesso.tipo_veiculo_snapshot || "—"} />
                 <Linha rotulo="Prestador" valor={simNao(acesso.prestador)} />
                 <Linha rotulo="Agregado" valor={simNao(acesso.agregado)} />
-              </Bloco>
-
-              <Bloco titulo="Empresa">
-                <Linha rotulo="Empresa" valor={acesso.empresa_snapshot || "—"} />
               </Bloco>
 
               <Bloco titulo={`Ajudantes (${ajudantes.length})`}>
@@ -388,6 +408,25 @@ export function DetalheAcesso({
                     />
                   ))
                 )}
+              </Bloco>
+
+              <Bloco titulo="Empresa">
+                <Linha rotulo="Empresa" valor={acesso.empresa_snapshot || "—"} />
+              </Bloco>
+
+              <Bloco titulo="Movimento">
+                <Linha
+                  rotulo="Entrada"
+                  valor={
+                    acesso.entrada_em ? formatarDataHoraSegundos(acesso.entrada_em) : SEM_DATA
+                  }
+                />
+                <Linha rotulo="Registrada por" valor={acesso.usuario_entrada_login || "—"} />
+                <Linha
+                  rotulo="Saida"
+                  valor={acesso.saida_em ? formatarDataHoraSegundos(acesso.saida_em) : "—"}
+                />
+                <Linha rotulo="Saida por" valor={acesso.usuario_saida_login || "—"} />
               </Bloco>
 
               <Bloco titulo="Registro">
@@ -531,6 +570,33 @@ export function DetalheAcesso({
           </footer>
         ) : null}
       </aside>
+
+      {/* Ampliacao na propria janela. O porteiro fecha no X, no Esc ou clicando
+          fora, e volta exatamente para onde estava - sem aba nova nem sair da
+          tela de movimento. */}
+      <Modal
+        aberto={ampliada && !!urlFoto}
+        titulo={acesso?.nome_snapshot ?? "Foto do motorista"}
+        onFechar={() => setAmpliada(false)}
+        largura="max-w-6xl"
+      >
+        {urlFoto ? (
+          <div className="flex flex-col gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={urlFoto}
+              alt={`Foto de ${acesso?.nome_snapshot ?? "motorista"}`}
+              // 80vh e o que sobra sob o cabecalho do modal sem gerar rolagem
+              className="max-h-[80vh] min-h-[50vh] w-full rounded-md border border-borda bg-superficie-3 object-contain"
+            />
+            {acesso?.foto ? (
+              <p className="text-center text-xs text-texto-suave">
+                Foto registrada em {formatarDataHoraSegundos(acesso.foto.criado_em)}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </>
   );
 }

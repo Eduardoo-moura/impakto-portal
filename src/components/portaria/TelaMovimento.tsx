@@ -103,7 +103,7 @@ export function TelaMovimento({
   const token = useRef(visitaAgendada ? 1 : 0);
   /** Parecer do cadastro externo de motoristas para a busca em tela. */
   const [parecer, setParecer] = useState<ConsultaMotorista | null>(null);
-  /** Registro aberto no painel lateral (duplo clique na grade). */
+  /** Registro aberto no painel lateral (clique na linha da grade). */
   const [detalheId, setDetalheId] = useState<number | null>(null);
   /** Busca que nao achou o motorista no cadastro externo: abre o pop-up. */
   const [semCadastro, setSemCadastro] = useState<{
@@ -416,7 +416,16 @@ export function TelaMovimento({
   };
 
   return (
-    <main className="mx-auto grid w-full max-w-[1800px] grid-cols-1 gap-4 p-4 xl:grid-cols-[minmax(420px,560px)_1fr]">
+    // Painel lateral aberto: a tela nao fica escondida atras dele, mas tambem
+    // A tela usa a largura toda do monitor, com ou sem painel aberto: sobra na
+    // direita e coluna a menos na grade, que e onde o porteiro passa o dia.
+    // Com o painel aberto, o unico espaco que ela perde e o do proprio painel -
+    // so a partir de `lg`, onde ele nao e modal; em tela estreita ele cobre.
+    <main
+      className={`grid w-full grid-cols-1 gap-4 p-4 transition-[padding] duration-200 xl:grid-cols-[minmax(420px,560px)_1fr] ${
+        detalheId !== null ? "lg:pr-[26rem]" : ""
+      }`}
+    >
       <div className="flex flex-col gap-4">
         {visitaAgendada ? (
           <Aviso tom="atencao">

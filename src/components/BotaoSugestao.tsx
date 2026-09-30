@@ -155,11 +155,13 @@ export function BotaoSugestao() {
           onClick={abrir}
           title="Mandar uma sugestao sobre o sistema"
           aria-label="Mandar uma sugestao sobre o sistema"
-          className={`flex items-center rounded-full border border-borda bg-superficie text-xs font-bold uppercase tracking-wider text-marca-contraste shadow-lg transition hover:bg-superficie-2 ${
-            naPortaria ? "h-8 w-8 justify-center" : "gap-1.5 py-1.5 pl-3 pr-4"
+          className={`flex items-center rounded-full border border-borda bg-superficie text-sm font-bold uppercase tracking-wider text-marca-contraste shadow-lg transition hover:bg-superficie-2 ${
+            naPortaria ? "h-12 w-12 justify-center" : "gap-2 py-2 pl-4 pr-5"
           }`}
         >
-          <span aria-hidden>💡</span>
+          <span aria-hidden className="text-xl leading-none">
+            💡
+          </span>
           {naPortaria ? null : "Sugestao"}
         </button>
         <button
