@@ -25,6 +25,15 @@ function aplicar(tema: Tema) {
   document.documentElement.classList.toggle("dark", tema === "escuro");
 }
 
+function guardarEAplicar(tema: Tema) {
+  try {
+    localStorage.setItem(CHAVE, tema);
+  } catch {
+    /* navegador sem storage: o tema vale so nesta sessao */
+  }
+  aplicar(tema);
+}
+
 const OPCOES: { valor: Tema; titulo: string; icone: React.ReactNode }[] = [
   {
     valor: "claro",
@@ -59,12 +68,7 @@ export function AlternarTema() {
 
   const escolher = (novo: Tema) => {
     setTema(novo);
-    try {
-      localStorage.setItem(CHAVE, novo);
-    } catch {
-      /* navegador sem storage: o tema vale so nesta sessao */
-    }
-    aplicar(novo);
+    guardarEAplicar(novo);
   };
 
   return (
@@ -104,6 +108,51 @@ export function AlternarTema() {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Um botao so, que alterna claro e escuro - para telas com pouco espaco.
+ * Mostra o icone do tema para onde vai. O tema atual vem da classe que o
+ * SCRIPT_TEMA ja pos no <html>; antes de montar, o botao fica sem icone.
+ */
+export function BotaoTema() {
+  const [tema, setTema] = useState<Tema | null>(null);
+
+  useEffect(() => {
+    setTema(document.documentElement.classList.contains("dark") ? "escuro" : "claro");
+  }, []);
+
+  const destino = OPCOES.find((o) => o.valor !== (tema ?? "claro"))!;
+  const titulo = `Mudar para ${destino.titulo.toLowerCase()}`;
+
+  return (
+    <div className="flex items-center rounded-md border border-borda-forte bg-superficie p-0.5">
+      <button
+        type="button"
+        onClick={() => {
+          setTema(destino.valor);
+          guardarEAplicar(destino.valor);
+        }}
+        disabled={!tema}
+        title={titulo}
+        aria-label={titulo}
+        className="flex items-center justify-center rounded p-1.5 text-texto-suave transition-colors hover:bg-superficie-3"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.7}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-4 w-4"
+          aria-hidden="true"
+        >
+          {tema ? destino.icone : null}
+        </svg>
+      </button>
     </div>
   );
 }

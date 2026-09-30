@@ -50,7 +50,15 @@ export function TrocarTurno() {
             preservado.
           </p>
 
-          <Campo rotulo="Usuario" name="identificador" required autoFocus placeholder="LOGIN" />
+          <Campo
+            rotulo="Usuario"
+            name="identificador"
+            required
+            autoFocus
+            caixaAlta={false}
+            autoComplete="username"
+            placeholder="seu login ou e-mail"
+          />
           <Campo rotulo="Senha" name="senha" type="password" required caixaAlta={false} />
 
           {estado.erro ? <Aviso tom="erro">{estado.erro}</Aviso> : null}

@@ -1,6 +1,7 @@
 import { FormularioLogin } from "./FormularioLogin";
+import { AlternarFundo, FundoLogin } from "./FundoLogin";
 import { Aviso } from "@/components/ui/Aviso";
-import { AlternarTema } from "@/components/AlternarTema";
+import { BotaoTema } from "@/components/AlternarTema";
 import { Logo } from "@/components/Logo";
 
 export const metadata = { title: "Entrar — IMPAKTO" };
@@ -15,7 +16,9 @@ export default async function PaginaLogin({
   return (
     // Fundo claro: a marca e azul-marinho sobre transparente e so aparece
     // inteira assim - dispensa a caixa branca que a protegia no fundo azul.
-    <main className="flex min-h-screen items-center justify-center bg-fundo p-4">
+    // O fundo animado (fluxo ou aurora) e so desta tela. Aqui tema e fundo
+    // sao um botao cada, que alterna entre as duas opcoes.
+    <FundoLogin>
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center text-center">
           {/* A arte ja traz o nome. Sem os arquivos, o texto entra no lugar. */}
@@ -47,14 +50,15 @@ export default async function PaginaLogin({
           </div>
         </div>
 
-        <div className="mt-6 flex justify-center">
-          <AlternarTema />
+        <div className="mt-6 flex justify-center gap-2">
+          <BotaoTema />
+          <AlternarFundo />
         </div>
 
         <p className="mt-4 text-center text-xs text-texto-suave">
           Acesso restrito. Toda entrada e registrada na trilha de auditoria.
         </p>
       </div>
-    </main>
+    </FundoLogin>
   );
 }

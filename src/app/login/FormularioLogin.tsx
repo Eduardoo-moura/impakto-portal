@@ -23,13 +23,17 @@ export function FormularioLogin({ proximo }: { proximo: string }) {
     <form action={acao} className="flex flex-col gap-4">
       <input type="hidden" name="proximo" value={proximo} />
 
+      {/* Sem caixa alta: aqui tambem se digita e-mail, e e-mail em maiusculas
+          na tela parece outro endereco. O login segue achando o usuario de
+          qualquer jeito - quem compara e o servidor, sem diferenciar caixa. */}
       <Campo
         rotulo="Usuario"
         name="identificador"
         autoFocus
         required
+        caixaAlta={false}
         autoComplete="username"
-        placeholder="SEU LOGIN"
+        placeholder="seu login ou e-mail"
         dica="Pode ser o login do sistema antigo ou o e-mail completo."
       />
 
