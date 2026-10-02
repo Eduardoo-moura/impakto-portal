@@ -179,7 +179,8 @@ balcão ou de um arquivo anexado, e a do cadastro aparece assim que o documento 
   rosto de hoje. O vínculo é um gatilho em `portaria_acesso`, para valer em qualquer inserção.
 - **Por isso a foto não tem UPDATE nem DELETE.** A foto de mercadoria se apaga (migration 0009)
   porque nada aponta para ela; esta é referenciada pelos acessos. Foto errada se corrige tirando
-  outra, que passa a ser a vigente.
+  outra, que passa a ser a vigente. Desde a migration 0020 ela também pode ser retirada do cadastro
+  sem ser apagada (§18).
 - **É opcional.** Webcam quebrada, permissão negada ou sistema aberto pelo IP da rede — onde o
   navegador não libera a câmera, por não ser HTTPS — não podem parar o portão. ANEXAR fica sempre
   ao lado da webcam.
@@ -236,6 +237,26 @@ plataforma).
   continuam aparecendo para todo mundo — são sobre a consulta, não sobre a pessoa.
 - **Para o administrador nada mudou**: cor, título e o aviso de que a entrada de reprovado pode
   ser registrada mesmo assim (decisão de quem está no portão, §4.2 do PROJETO-WEB).
+
+## 18. Excluir a foto do motorista: retirar do cadastro, sem apagar
+
+A operação pediu um botão para excluir a foto do cadastro do motorista (foto de outra pessoa, foto
+ruim sem webcam à mão para substituir, motorista que pediu). O botão **EXCLUIR FOTO** fica ao lado
+da foto no formulário de entrada e pede confirmação.
+
+- **Excluir aqui é retirar, não apagar.** A linha e o arquivo ficam; a foto ganha `retirada_em`
+  (migration 0020). Os acessos que já apontam para ela continuam mostrando o rosto conferido no
+  portão — o mesmo motivo do §14 para a foto não ter DELETE.
+- **A vigente passa a ser a mais recente não retirada.** Se havia uma foto anterior, ela volta a
+  valer e aparece na tela; quem quiser o cadastro sem foto retira de novo. Entrada nova não se
+  vincula a foto retirada (o gatilho de vínculo foi reescrito).
+- **Qualquer porteiro pode retirar**, como já pode tirar foto nova (que substitui a vigente) e
+  apagar foto de mercadoria. A tabela continua sem policy de UPDATE: a única porta é a função
+  `portaria_pessoa_foto_retirar`, que grava `FOTO DO MOTORISTA RETIRADA` na auditoria.
+- **A retirada vale na hora**, sem esperar SALVAR ENTRADA: é correção do cadastro, não parte da
+  visita em andamento.
+- **Não atende a um pedido de eliminação pela LGPD.** O arquivo continua no bucket e nas entradas
+  antigas. Apagar de fato depende do prazo de retenção (lacuna 2, abaixo).
 
 ## Lacunas que precisam de decisão do usuário
 

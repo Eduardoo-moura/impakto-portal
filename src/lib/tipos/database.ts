@@ -203,6 +203,10 @@ export type PessoaFotoRow = {
   usuario_id: string | null;
   usuario_login: string | null;
   criado_em: Timestamp;
+  /** retirada do cadastro (0020): deixa de ser a vigente, o historico continua */
+  retirada_em: Timestamp | null;
+  retirada_por_id: string | null;
+  retirada_por_login: string | null;
 };
 
 export type SituacaoAgendamento = "AGENDADO" | "CHEGOU" | "CANCELADO" | "NAO_COMPARECEU";
@@ -371,6 +375,7 @@ export type Database = {
         };
         Returns: number;
       };
+      portaria_pessoa_foto_retirar: { Args: { p_foto_id: number }; Returns: undefined };
       has_department: { Args: { p_slug: string }; Returns: boolean };
       is_department_admin: { Args: { p_slug: string }; Returns: boolean };
       is_platform_admin: { Args: Record<string, never>; Returns: boolean };

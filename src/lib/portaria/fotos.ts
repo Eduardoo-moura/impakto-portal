@@ -177,3 +177,24 @@ export async function registrarFotoMotorista(dados: {
   if (error) return { ok: false, erro: error.message };
   return { ok: true };
 }
+
+/**
+ * Retira a foto do cadastro do motorista. Nao apaga: os acessos que ja apontam
+ * para ela sao documento historico e continuam mostrando o rosto conferido na
+ * entrada. Ela so deixa de ser a vigente - a anterior, se houver, volta a valer.
+ *
+ * A funcao do banco e a unica porta (a tabela nao tem UPDATE) e audita.
+ */
+export async function retirarFotoMotorista(fotoId: number): Promise<ResultadoFoto> {
+  await exigirDepartamento("portaria");
+
+  if (!Number.isInteger(fotoId) || fotoId <= 0) {
+    return { ok: false, erro: "Foto invalida." };
+  }
+
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.rpc("portaria_pessoa_foto_retirar", { p_foto_id: fotoId });
+
+  if (error) return { ok: false, erro: error.message };
+  return { ok: true };
+}

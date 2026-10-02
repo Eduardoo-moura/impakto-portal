@@ -22,11 +22,12 @@
 --   17) 20260916001700_excluir_acesso.sql
 --   18) 20260916001800_mercadoria_recebido_por.sql
 --   19) 20260916001900_rls_desempenho.sql
+--   20) 20261002002000_retirar_foto_motorista.sql
 -- ############################################################################
 
 
 
--- ==================== ARQUIVO 1/19: 20260902000100_core.sql ====================
+-- ==================== ARQUIVO 1/20: 20260902000100_core.sql ====================
 
 -- ============================================================================
 -- 0001 - NUCLEO: departamentos, perfis, vinculo usuario x departamento
@@ -240,7 +241,7 @@ create policy user_departments_admin on public.user_departments
     using (public.is_platform_admin()) with check (public.is_platform_admin());
 
 
--- ==================== ARQUIVO 2/19: 20260902000200_portaria_schema.sql ====================
+-- ==================== ARQUIVO 2/20: 20260902000200_portaria_schema.sql ====================
 
 -- ============================================================================
 -- 0002 - MODULO PORTARIA (esquema)
@@ -465,7 +466,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 3/19: 20260902000300_portaria_functions.sql ====================
+-- ==================== ARQUIVO 3/20: 20260902000300_portaria_functions.sql ====================
 
 -- ============================================================================
 -- 0003 - MODULO PORTARIA (regras de negocio no banco)
@@ -1068,7 +1069,7 @@ returns jsonb language sql stable as $fn$
 $fn$;
 
 
--- ==================== ARQUIVO 4/19: 20260902000400_portaria_rls.sql ====================
+-- ==================== ARQUIVO 4/20: 20260902000400_portaria_rls.sql ====================
 
 -- ============================================================================
 -- 0004 - MODULO PORTARIA (RLS e privilegios)
@@ -1177,7 +1178,7 @@ revoke all on public.portaria_pessoa   from anon;
 revoke all on public.portaria_mercadoria from anon;
 
 
--- ==================== ARQUIVO 5/19: 20260902000500_seed.sql ====================
+-- ==================== ARQUIVO 5/20: 20260902000500_seed.sql ====================
 
 -- ============================================================================
 -- 0005 - SEED: departamentos e tipos de veiculo
@@ -1230,7 +1231,7 @@ select v.alias, t.id
 on conflict (alias) do nothing;
 
 
--- ==================== ARQUIVO 6/19: 20260902000600_api_chaves.sql ====================
+-- ==================== ARQUIVO 6/20: 20260902000600_api_chaves.sql ====================
 
 -- ============================================================================
 -- 0006 - CHAVES DE API
@@ -1372,7 +1373,7 @@ $fn$;
 revoke execute on function public.api_chave_autenticar(text, text, int) from anon, authenticated;
 
 
--- ==================== ARQUIVO 7/19: 20260903000700_agendamento.sql ====================
+-- ==================== ARQUIVO 7/20: 20260903000700_agendamento.sql ====================
 
 -- ============================================================================
 -- 0007 - AGENDAMENTO DE VISITAS
@@ -1643,7 +1644,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 8/19: 20260903000800_mercadoria_fotos.sql ====================
+-- ==================== ARQUIVO 8/20: 20260903000800_mercadoria_fotos.sql ====================
 
 -- ============================================================================
 -- 0008 - FOTO DA MERCADORIA
@@ -1742,7 +1743,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 9/19: 20260903000900_foto_remocao.sql ====================
+-- ==================== ARQUIVO 9/20: 20260903000900_foto_remocao.sql ====================
 
 -- ============================================================================
 -- 0009 - REMOVER FOTO: de nivel 1 para qualquer porteiro, sempre auditado
@@ -1769,7 +1770,7 @@ create policy "portaria fotos exclusao" on storage.objects
     using (bucket_id = 'portaria-fotos' and public.has_department('portaria'));
 
 
--- ==================== ARQUIVO 10/19: 20260903001000_corrige_gatilho_agendamento.sql ====================
+-- ==================== ARQUIVO 10/20: 20260903001000_corrige_gatilho_agendamento.sql ====================
 
 -- ============================================================================
 -- 0010 - CORRIGE O GATILHO DE atualizado_em DA AGENDA
@@ -1803,7 +1804,7 @@ create trigger trg_agendamento_atualizado
     for each row execute function public.touch_atualizado_em();
 
 
--- ==================== ARQUIVO 11/19: 20260904001100_agendamento_entrada_direta.sql ====================
+-- ==================== ARQUIVO 11/20: 20260904001100_agendamento_entrada_direta.sql ====================
 
 -- ============================================================================
 -- 0011 - ENTRADA DIRETA A PARTIR DA AGENDA
@@ -1890,7 +1891,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 12/19: 20260904001200_saida_com_horario.sql ====================
+-- ==================== ARQUIVO 12/20: 20260904001200_saida_com_horario.sql ====================
 
 -- ============================================================================
 -- 0012 - SAIDA COM HORARIO INFORMADO
@@ -2003,7 +2004,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 13/19: 20260914001300_motorista_foto.sql ====================
+-- ==================== ARQUIVO 13/20: 20260914001300_motorista_foto.sql ====================
 
 -- ============================================================================
 -- 0013 - FOTO DO MOTORISTA
@@ -2169,7 +2170,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 14/19: 20260915001400_sugestoes.sql ====================
+-- ==================== ARQUIVO 14/20: 20260915001400_sugestoes.sql ====================
 
 -- ============================================================================
 -- 0014 - SUGESTOES DO PESSOAL
@@ -2288,7 +2289,7 @@ grant insert (modulo, pagina, texto) on public.sugestao to authenticated;
 grant update (situacao, resposta) on public.sugestao to authenticated;
 
 
--- ==================== ARQUIVO 15/19: 20260915001500_sugestao_exclusao.sql ====================
+-- ==================== ARQUIVO 15/20: 20260915001500_sugestao_exclusao.sql ====================
 
 -- ============================================================================
 -- 0015 - EXCLUIR SUGESTAO
@@ -2315,7 +2316,7 @@ create policy sugestao_delete on public.sugestao
 grant delete on public.sugestao to authenticated;
 
 
--- ==================== ARQUIVO 16/19: 20260916001600_resumo_dentro_hoje.sql ====================
+-- ==================== ARQUIVO 16/20: 20260916001600_resumo_dentro_hoje.sql ====================
 
 -- ============================================================================
 -- 0016 - "DENTRO AGORA" PASSA A CONTAR SO O DIA DE HOJE
@@ -2349,7 +2350,7 @@ returns jsonb language sql stable as $fn$
 $fn$;
 
 
--- ==================== ARQUIVO 17/19: 20260916001700_excluir_acesso.sql ====================
+-- ==================== ARQUIVO 17/20: 20260916001700_excluir_acesso.sql ====================
 
 -- ============================================================================
 -- 0017 - EXCLUIR REGISTRO DE MOVIMENTO (SO ADMINISTRADOR)
@@ -2430,7 +2431,7 @@ revoke execute on function public.portaria_excluir_acesso(bigint, text) from pub
 grant execute on function public.portaria_excluir_acesso(bigint, text) to authenticated;
 
 
--- ==================== ARQUIVO 18/19: 20260916001800_mercadoria_recebido_por.sql ====================
+-- ==================== ARQUIVO 18/20: 20260916001800_mercadoria_recebido_por.sql ====================
 
 -- ============================================================================
 -- 0018 - MERCADORIA: "RECEBIDO POR" DIGITADO PELO PORTEIRO
@@ -2486,7 +2487,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 19/19: 20260916001900_rls_desempenho.sql ====================
+-- ==================== ARQUIVO 19/20: 20260916001900_rls_desempenho.sql ====================
 
 -- ============================================================================
 -- 0019 - RLS: AVALIAR A PERMISSAO UMA VEZ POR CONSULTA, NAO UMA VEZ POR LINHA
@@ -2571,3 +2572,113 @@ begin
     end loop;
 end;
 $do$;
+
+
+-- ==================== ARQUIVO 20/20: 20261002002000_retirar_foto_motorista.sql ====================
+
+-- ============================================================================
+-- 0020 - RETIRAR A FOTO DO CADASTRO DO MOTORISTA
+--
+-- A 0013 deixou a foto sem UPDATE nem DELETE: foto errada se corrigia tirando
+-- outra. A operacao pediu para RETIRAR a foto do cadastro - foto de outra
+-- pessoa, foto ruim sem webcam a mao para substituir, motorista que pediu.
+--
+-- Retirar nao e apagar. Os acessos antigos apontam para a foto por
+-- `pessoa_foto_id`, e o acesso e documento historico (PROJETO-WEB 6.3): a
+-- entrada do mes passado continua mostrando o rosto que foi conferido no
+-- portao. Entao:
+--
+--   * a foto ganha `retirada_em`, e a linha e o arquivo ficam;
+--   * a vigente passa a ser a mais recente NAO retirada - se havia uma
+--     anterior, ela volta a valer; retirar de novo tira tambem essa;
+--   * entrada nova nao se vincula a foto retirada (gatilho reescrito abaixo).
+--
+-- Continua sem policy de UPDATE na tabela. A retirada passa por esta funcao,
+-- que e a unica porta e sempre audita. Qualquer porteiro pode, como apagar foto
+-- de mercadoria (0009) e como tirar foto nova, que ja substitui a vigente:
+-- quem responde pelo ato e a trilha.
+-- ============================================================================
+
+alter table public.portaria_pessoa_foto
+    add column if not exists retirada_em         timestamptz,
+    add column if not exists retirada_por_id     uuid references public.profiles(id),
+    add column if not exists retirada_por_login  text;
+
+comment on column public.portaria_pessoa_foto.retirada_em is
+    'Foto retirada do cadastro: deixa de ser a vigente, mas os acessos que ja apontam para ela continuam mostrando-a.';
+
+-- "a vigente" agora so olha as nao retiradas
+drop index if exists public.ix_portaria_pessoa_foto_vigente;
+create index if not exists ix_portaria_pessoa_foto_vigente
+    on public.portaria_pessoa_foto (pessoa_id, criado_em desc, id desc)
+    where retirada_em is null;
+
+-- ---------------------------------------------------------------------------
+-- Entrada nova aponta para a vigente: a mais recente nao retirada
+-- ---------------------------------------------------------------------------
+create or replace function public.portaria_acesso_vincular_foto()
+returns trigger language plpgsql as $fn$
+begin
+    if new.pessoa_foto_id is null then
+        select f.id into new.pessoa_foto_id
+          from public.portaria_pessoa_foto f
+         where f.pessoa_id = new.pessoa_id
+           and f.retirada_em is null
+         order by f.criado_em desc, f.id desc
+         limit 1;
+    end if;
+    return new;
+end;
+$fn$;
+
+-- ---------------------------------------------------------------------------
+-- Retirar. SECURITY DEFINER porque a tabela nao tem UPDATE para ninguem; a
+-- checagem de departamento e feita aqui dentro.
+-- ---------------------------------------------------------------------------
+create or replace function public.portaria_pessoa_foto_retirar(
+    p_foto_id bigint
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+declare
+    v_foto   public.portaria_pessoa_foto%rowtype;
+    v_pessoa public.portaria_pessoa%rowtype;
+    v_login  text;
+begin
+    if not public.has_department('portaria') then
+        raise exception 'Sem acesso a portaria'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    select * into v_foto from public.portaria_pessoa_foto where id = p_foto_id for update;
+    if not found then
+        raise exception 'Foto % nao encontrada', p_foto_id using errcode = 'no_data_found';
+    end if;
+    if v_foto.retirada_em is not null then
+        raise exception 'Esta foto ja foi retirada do cadastro' using errcode = 'check_violation';
+    end if;
+
+    select * into v_pessoa from public.portaria_pessoa where id = v_foto.pessoa_id;
+    select p.login into v_login from public.profiles p where p.id = auth.uid();
+
+    update public.portaria_pessoa_foto
+       set retirada_em        = now(),
+           retirada_por_id    = auth.uid(),
+           retirada_por_login = v_login
+     where id = p_foto_id;
+
+    perform public.portaria_log(
+        'VEICULO', 'FOTO DO MOTORISTA RETIRADA',
+        v_pessoa.documento,
+        v_pessoa.nome,
+        jsonb_build_object('pessoa_id', v_foto.pessoa_id, 'foto_id', p_foto_id,
+                           'caminho', v_foto.caminho, 'criada_em', v_foto.criado_em,
+                           'criada_por', v_foto.usuario_login)
+    );
+end;
+$fn$;
+
+revoke execute on function public.portaria_pessoa_foto_retirar(bigint) from public, anon;
+grant execute on function public.portaria_pessoa_foto_retirar(bigint) to authenticated;

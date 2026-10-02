@@ -13,6 +13,7 @@ export interface FotoEscolhida {
 }
 
 export interface FotoVigente {
+  id: number;
   caminho: string;
   criadoEm: string;
   url: string | null;
@@ -27,7 +28,8 @@ export async function urlDaFoto(caminho: string): Promise<string | null> {
 }
 
 /**
- * Foto vigente do cadastro: a mais recente da pessoa com este documento.
+ * Foto vigente do cadastro: a mais recente nao retirada da pessoa com este
+ * documento.
  *
  * Duas consultas simples em vez de embed: `portaria_acesso` aponta para a
  * pessoa e para a foto, e o PostgREST pode enxergar mais de um caminho entre
@@ -43,17 +45,25 @@ export async function buscarFotoVigente(documentoNorm: string): Promise<FotoVige
     .maybeSingle();
   if (!pessoa) return null;
 
+  // foto retirada do cadastro (0020) continua no historico dos acessos, mas
+  // nao vale mais para conferir quem chega
   const { data: foto } = await supabase
     .from("portaria_pessoa_foto")
-    .select("caminho, criado_em")
+    .select("id, caminho, criado_em")
     .eq("pessoa_id", pessoa.id)
+    .is("retirada_em", null)
     .order("criado_em", { ascending: false })
     .order("id", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (!foto) return null;
 
-  return { caminho: foto.caminho, criadoEm: foto.criado_em, url: await urlDaFoto(foto.caminho) };
+  return {
+    id: foto.id,
+    caminho: foto.caminho,
+    criadoEm: foto.criado_em,
+    url: await urlDaFoto(foto.caminho),
+  };
 }
 
 /**

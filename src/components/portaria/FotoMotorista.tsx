@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Botao } from "@/components/ui/Botao";
+import { Confirmacao } from "@/components/ui/Modal";
 import { comprimirImagem } from "@/lib/portaria/imagem";
 import { normalizarDocumento } from "@/lib/portaria/mascaras";
 import { formatarData } from "@/lib/portaria/datas";
@@ -11,6 +12,7 @@ import {
   type FotoEscolhida,
   type FotoVigente,
 } from "@/lib/portaria/fotoMotorista";
+import { retirarFotoMotorista } from "@/lib/portaria/fotos";
 import { CapturaWebcam } from "./CapturaWebcam";
 
 /** Documento curto demais nao identifica ninguem; nao vale a consulta. */
@@ -25,6 +27,9 @@ const ESPERA_DIGITACAO_MS = 400;
  * ela existe: o porteiro confere o rosto antes de liberar. Foto nova (webcam
  * ou arquivo) fica so na tela ate SALVAR ENTRADA; quem envia e vincula e a
  * TelaMovimento, depois que a entrada existe.
+ *
+ * EXCLUIR FOTO retira a do cadastro na hora, sem esperar a entrada: e uma
+ * correcao do cadastro, nao parte desta visita.
  */
 export function FotoMotorista({
   documento,
@@ -39,12 +44,18 @@ export function FotoMotorista({
   const [webcam, setWebcam] = useState(false);
   const [preparando, setPreparando] = useState(false);
   const [ampliada, setAmpliada] = useState(false);
+  const [confirmandoRetirada, setConfirmandoRetirada] = useState(false);
+  const [retirando, setRetirando] = useState(false);
+  const [erroRetirada, setErroRetirada] = useState<string | null>(null);
+  // muda depois de retirar, para buscar de novo a vigente (a anterior pode voltar a valer)
+  const [versao, setVersao] = useState(0);
   const entrada = useRef<HTMLInputElement>(null);
 
   const doc = normalizarDocumento(documento);
 
   useEffect(() => {
     setVigente(null);
+    setErroRetirada(null);
     if (doc.length < MINIMO_PARA_BUSCAR) return;
 
     let valido = true;
@@ -61,7 +72,7 @@ export function FotoMotorista({
       valido = false;
       window.clearTimeout(espera);
     };
-  }, [doc]);
+  }, [doc, versao]);
 
   // a miniatura da foto nova e um object URL: libera ao trocar ou descartar
   useEffect(() => {
@@ -78,14 +89,31 @@ export function FotoMotorista({
     onAlterar({ preparada, origem, previa: URL.createObjectURL(preparada.arquivo) });
   };
 
+  const retirar = async () => {
+    const alvo = vigente;
+    setConfirmandoRetirada(false);
+    if (!alvo) return;
+    setRetirando(true);
+    setErroRetirada(null);
+    const r = await retirarFotoMotorista(alvo.id);
+    setRetirando(false);
+    if (!r.ok) {
+      setErroRetirada(r.erro ?? "Nao foi possivel excluir a foto.");
+      return;
+    }
+    setVersao((v) => v + 1);
+  };
+
   const exibida = foto?.previa ?? vigente?.url ?? null;
   const legenda = preparando
     ? "Preparando a foto..."
-    : foto
-      ? `Nova foto (${foto.origem === "WEBCAM" ? "webcam" : "arquivo"}) - sera salva com a entrada`
-      : vigente
-        ? `Foto do cadastro · ${formatarData(vigente.criadoEm)}`
-        : "Sem foto no cadastro";
+    : retirando
+      ? "Excluindo a foto do cadastro..."
+      : foto
+        ? `Nova foto (${foto.origem === "WEBCAM" ? "webcam" : "arquivo"}) - sera salva com a entrada`
+        : vigente
+          ? `Foto do cadastro · ${formatarData(vigente.criadoEm)}`
+          : "Sem foto no cadastro";
 
   return (
     <div className="flex items-center gap-3 sm:col-span-2">
@@ -110,6 +138,9 @@ export function FotoMotorista({
         >
           {legenda}
         </span>
+        {erroRetirada ? (
+          <span className="text-xs font-semibold text-erro-texto">{erroRetirada}</span>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Botao
             type="button"
@@ -132,6 +163,16 @@ export function FotoMotorista({
           {foto ? (
             <Botao type="button" variante="fantasma" tamanho="pequeno" onClick={() => onAlterar(null)}>
               DESCARTAR
+            </Botao>
+          ) : vigente ? (
+            <Botao
+              type="button"
+              variante="perigo"
+              tamanho="pequeno"
+              disabled={preparando || retirando}
+              onClick={() => setConfirmandoRetirada(true)}
+            >
+              🗑 EXCLUIR FOTO
             </Botao>
           ) : null}
         </div>
@@ -157,6 +198,23 @@ export function FotoMotorista({
             <CapturaWebcam
               onFechar={() => setWebcam(false)}
               onCapturar={(arquivo) => void escolher(arquivo, "WEBCAM")}
+            />,
+            document.body,
+          )
+        : null}
+
+      {/* Portal pelo mesmo motivo da webcam: os botoes da confirmacao nao tem
+          type e, dentro do <form>, gravariam a entrada. */}
+      {confirmandoRetirada
+        ? createPortal(
+            <Confirmacao
+              aberto
+              titulo="Excluir foto do cadastro"
+              perigo
+              mensagem="A foto deixa de aparecer nas próximas entradas deste motorista. As entradas já registradas continuam mostrando a foto conferida na época. Fica registrado na auditoria."
+              rotuloConfirmar="EXCLUIR"
+              onCancelar={() => setConfirmandoRetirada(false)}
+              onConfirmar={() => void retirar()}
             />,
             document.body,
           )
