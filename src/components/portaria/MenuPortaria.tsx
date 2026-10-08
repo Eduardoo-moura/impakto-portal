@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import { fimExclusivo, hojeNoFuso } from "@/lib/portaria/datas";
+import { AbaPilula } from "@/components/AbaPilula";
 
 /**
  * Menu do modulo com contadores ao vivo.
@@ -16,9 +16,6 @@ import { fimExclusivo, hojeNoFuso } from "@/lib/portaria/datas";
  * Diferente do pop-up, o contador NAO ignora o que voce mesmo cadastrou: ele
  * nao avisa de novidade, mostra o que esta em aberto.
  */
-const CLASSE_LINK =
-  "relative rounded px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors";
-
 export function MenuPortaria({ ehAdmin }: { ehAdmin: boolean }) {
   const supabase = supabaseNavegador();
   const caminho = usePathname();
@@ -65,37 +62,16 @@ export function MenuPortaria({ ehAdmin }: { ehAdmin: boolean }) {
     };
   }, [supabase, contar]);
 
-  const item = (href: string, rotulo: string, contador?: number) => {
-    const ativo = caminho === href;
-    return (
-      <Link
-        key={href}
-        href={href}
-        className={`${CLASSE_LINK} ${
-          ativo
-            ? "bg-marca-tenue text-marca-contraste"
-            : "text-texto-2 hover:bg-superficie-3 hover:text-marca-contraste"
-        }`}
-      >
-        {rotulo}
-        {contador && contador > 0 ? (
-          <span
-            title={`${contador} em aberto`}
-            className="ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-marca-600 px-1.5 py-0.5 text-[10px] font-black text-white"
-          >
-            {contador > 99 ? "99+" : contador}
-          </span>
-        ) : null}
-      </Link>
-    );
-  };
+  const item = (href: string, rotulo: string, contador?: number) => (
+    <AbaPilula key={href} href={href} rotulo={rotulo} contador={contador} />
+  );
 
   return (
     <>
       {item("/portaria", "Movimento")}
       {item("/portaria/mercadorias", "Mercadorias", pendentes)}
       {item("/portaria/agendamento", "Agenda", esperados)}
-      {item("/portaria/relatorios", "Relatorios")}
+      {item("/portaria/relatorios", "Relatórios")}
       {/* Nivel 1: o menu fica oculto para o nivel 2 E a rota revalida.
           Esconder botao nao e autorizacao (PROJETO-WEB 4.9). */}
       {ehAdmin ? item("/portaria/auditoria", "Auditoria") : null}

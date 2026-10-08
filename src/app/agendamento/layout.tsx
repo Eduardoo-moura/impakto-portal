@@ -1,6 +1,5 @@
 import { exigirDepartamento, nomeExibicao, rotaInicial } from "@/lib/auth/sessao";
 import { BarraSuperior } from "@/components/BarraSuperior";
-import { BotaoApiRest } from "@/components/admin/BotaoApiRest";
 import { recursosDoModulo } from "@/lib/api/catalogo";
 import { urlBase } from "@/lib/api/url";
 
@@ -15,17 +14,17 @@ export default async function LayoutAgendamento({ children }: { children: React.
       <BarraSuperior
         titulo={departamento.name}
         usuario={nomeExibicao(sessao)}
-        ehAdmin={ehAdmin}
+        nivel={ehAdmin ? 1 : 2}
         hrefInicio={rotaInicial(sessao)}
-        acoes={
-          sessao.perfil?.is_platform_admin ? (
-            <BotaoApiRest
-              moduloSlug="agendamento"
-              moduloNome={departamento.name}
-              recursos={recursosDoModulo("agendamento")}
-              baseUrl={base}
-            />
-          ) : null
+        apiRest={
+          sessao.perfil?.is_platform_admin
+            ? {
+                moduloSlug: "agendamento",
+                moduloNome: departamento.name,
+                recursos: recursosDoModulo("agendamento"),
+                baseUrl: base,
+              }
+            : null
         }
       />
       {children}

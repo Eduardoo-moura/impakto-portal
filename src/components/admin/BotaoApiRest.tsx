@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   criarChave,
   listarChaves,
@@ -28,18 +28,38 @@ const VALIDADES = [
  * revalida no servidor, como todo o resto do sistema: esconder botao nao e
  * autorizacao.
  */
-export function BotaoApiRest({
-  moduloSlug,
-  moduloNome,
-  recursos,
-  baseUrl,
-}: {
+export function BotaoApiRest(props: PropsApiRest) {
+  const [aberto, setAberto] = useState(false);
+
+  return (
+    <>
+      <Botao variante="secundario" tamanho="pequeno" onClick={() => setAberto(true)}>
+        API REST
+      </Botao>
+      <ModalApiRest {...props} aberto={aberto} onFechar={() => setAberto(false)} />
+    </>
+  );
+}
+
+export type PropsApiRest = {
   moduloSlug: string;
   moduloNome: string;
   recursos: RecursoApi[];
   baseUrl: string;
-}) {
-  const [aberto, setAberto] = useState(false);
+};
+
+/**
+ * A janela da API REST, separada do botao para quem a abre de outro lugar (o
+ * menu do chip do usuario, na portaria). Recarrega as chaves a cada abertura.
+ */
+export function ModalApiRest({
+  moduloSlug,
+  moduloNome,
+  recursos,
+  baseUrl,
+  aberto,
+  onFechar,
+}: PropsApiRest & { aberto: boolean; onFechar: () => void }) {
   const [pendente, iniciar] = useTransition();
   const [chaves, setChaves] = useState<ChaveApi[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -51,12 +71,12 @@ export function BotaoApiRest({
 
   const expoeApi = recursos.length > 0;
 
-  const abrir = () => {
-    setAberto(true);
+  useEffect(() => {
+    if (!aberto) return;
     setErro(null);
     setTokenNovo(null);
     iniciar(async () => setChaves(await listarChaves(moduloSlug)));
-  };
+  }, [aberto, moduloSlug]);
 
   const copiar = async (texto: string, marca: string) => {
     try {
@@ -95,17 +115,13 @@ export function BotaoApiRest({
 
   return (
     <>
-      <Botao variante="secundario" tamanho="pequeno" onClick={abrir}>
-        API REST
-      </Botao>
-
       <Modal
         aberto={aberto}
         titulo={`API REST — ${moduloNome}`}
         largura="max-w-3xl"
-        onFechar={() => setAberto(false)}
+        onFechar={onFechar}
         rodape={
-          <Botao variante="secundario" onClick={() => setAberto(false)}>
+          <Botao variante="secundario" onClick={onFechar}>
             FECHAR
           </Botao>
         }

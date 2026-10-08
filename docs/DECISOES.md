@@ -258,6 +258,34 @@ da foto no formulário de entrada e pede confirmação.
 - **Não atende a um pedido de eliminação pela LGPD.** O arquivo continua no bucket e nas entradas
   antigas. Apagar de fato depende do prazo de retenção (lacuna 2, abaixo).
 
+## 19. Cabeçalho redesenhado (todo o portal)
+
+Começou na Portaria e foi estendido a todas as telas logadas: Portal, Administração, Agendamento
+e módulos em construção usam a mesma `BarraSuperior`. Cada tela informa só o que tem de próprio:
+abas, linha de resumo, API REST e troca de usuário.
+
+- **Abas em pílulas, só com a inicial maiúscula.** Exceção pedida à regra do "tudo em
+  maiúsculas" herdada do desktop. A regra continua valendo para os dados digitados e o resto da
+  tela. A Administração ganhou abas no mesmo formato (Usuários e setores, Sugestões).
+- **Trocar usuário, API REST e Sair saíram da barra** e foram para o menu do chip do usuário. O
+  nome continua à vista no chip (o "USUÁRIO: &lt;nome&gt;" do desktop), salvo abaixo de 1100 px,
+  onde fica só a inicial. Trocar usuário continua só na Portaria, a única com turno.
+- **O chip mostra o nível nos módulos para os dois tipos de usuário**: Nv 1 para administrador,
+  Nv 2 para operador. Antes só aparecia a marca do nível 1. No Portal, só o administrador da
+  plataforma mostra nível: os outros usuários podem ter níveis diferentes em cada setor.
+- **A linha de resumo do dia é só da Portaria**; nas outras telas ela não aparece.
+- **A logo fica direto sobre a barra**, sem selo escuro no tema claro, com a arte de cada tema.
+  O filete amarelo sob a barra continua.
+- **O fundo animado do login corre por trás da barra**, nos dois temas: o mesmo que o usuário
+  escolheu no login (fluxo ou aurora, guardado no navegador). A aurora sai dos dois cantos de cima
+  (esquerdo e direito); o fluxo só do direito, porque as curvas convergem para o centro e, vindo
+  dos dois lados, o miolo viraria um nó. Alcance: pleno até 20% e some em 70%, com a aurora em 70%
+  de opacidade no tema escuro e cheia, com o dobro de saturação, no claro (sobre o branco ela saía
+  lavada), e o fluxo com opacidade cheia. O fluxo usa 40% das curvas do login, com traço 1,5× mais
+  grosso, para não virar mancha em 64 px. Custo: o fluxo é um canvas redesenhado a cada quadro
+  enquanto a tela estiver aberta; a aurora é só CSS. Os dois ficam parados com o "reduzir
+  movimento" do sistema.
+
 ## Lacunas que precisam de decisão do usuário
 
 Herdadas do §13 do PROJETO-WEB, atualizadas para esta implementação:

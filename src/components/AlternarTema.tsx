@@ -113,6 +113,45 @@ export function AlternarTema() {
 }
 
 /**
+ * Botao quadrado da barra da portaria: mostra o tema ATUAL (lua no escuro, sol
+ * no claro) e alterna ao clicar. O icone e escolhido por CSS a partir da
+ * classe que o SCRIPT_TEMA ja pos no <html> - assim ele vem certo na primeira
+ * pintura, sem esperar o React montar.
+ */
+export function BotaoTemaQuadrado() {
+  const alternar = () =>
+    guardarEAplicar(document.documentElement.classList.contains("dark") ? "claro" : "escuro");
+
+  const icone = (o: (typeof OPCOES)[number], classe: string) => (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`h-4 w-4 ${classe}`}
+      aria-hidden="true"
+    >
+      {o.icone}
+    </svg>
+  );
+
+  return (
+    <button
+      type="button"
+      onClick={alternar}
+      title="Alternar tema claro/escuro"
+      aria-label="Alternar tema claro/escuro"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-controle text-texto-2 transition-colors hover:bg-controle-hover hover:text-texto"
+    >
+      {icone(OPCOES[0], "dark:hidden")}
+      {icone(OPCOES[1], "hidden dark:block")}
+    </button>
+  );
+}
+
+/**
  * Um botao so, que alterna claro e escuro - para telas com pouco espaco.
  * Mostra o icone do tema para onde vai. O tema atual vem da classe que o
  * SCRIPT_TEMA ja pos no <html>; antes de montar, o botao fica sem icone.

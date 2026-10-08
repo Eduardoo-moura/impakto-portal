@@ -2,7 +2,6 @@ import Link from "next/link";
 import { BarraSuperior } from "@/components/BarraSuperior";
 import { Cartao } from "@/components/ui/Cartao";
 import { exigirDepartamento, nomeExibicao } from "@/lib/auth/sessao";
-import { BotaoApiRest } from "@/components/admin/BotaoApiRest";
 import { recursosDoModulo } from "@/lib/api/catalogo";
 import { urlBase } from "@/lib/api/url";
 
@@ -20,16 +19,16 @@ export async function ModuloEmConstrucao({ slug }: { slug: string }) {
       <BarraSuperior
         titulo={departamento.name}
         usuario={nomeExibicao(sessao)}
-        ehAdmin={ehAdmin}
-        acoes={
-          sessao.perfil?.is_platform_admin ? (
-            <BotaoApiRest
-              moduloSlug={departamento.slug}
-              moduloNome={departamento.name}
-              recursos={recursosDoModulo(departamento.slug)}
-              baseUrl={base}
-            />
-          ) : null
+        nivel={ehAdmin ? 1 : 2}
+        apiRest={
+          sessao.perfil?.is_platform_admin
+            ? {
+                moduloSlug: departamento.slug,
+                moduloNome: departamento.name,
+                recursos: recursosDoModulo(departamento.slug),
+                baseUrl: base,
+              }
+            : null
         }
       />
       <main className="mx-auto w-full max-w-3xl px-4 py-10">

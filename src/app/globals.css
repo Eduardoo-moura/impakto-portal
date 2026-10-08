@@ -56,6 +56,19 @@
   --color-atencao-borda: #fcd34d;
   --color-atencao-texto: #92400e;
 
+  /* cabecalho (BarraSuperior): trilho de pilulas e chip do usuario.
+     destaque e destaque-texto sao fixos - vivem sobre fundo proprio. */
+  --color-barra: #ffffff;
+  --color-trilho: #eef0f3;
+  --color-pilula-texto: #4a5262;
+  --color-pilula-hover: #e1e4ea;
+  --color-destaque: #f2c230;
+  --color-destaque-texto: #141a26;
+  --color-contador: #2563d6;
+  --color-controle: #f0f2f5;
+  --color-controle-hover: #e3e6eb;
+  --color-resumo-mercadoria: #8a6a00;
+
   /* cores com significado operacional, herdadas do desktop (14.5) */
   --color-invalido: #ffcdcd;
   --cor-pendencia-fundo: #fff2cc;
@@ -85,7 +98,7 @@
    Tema escuro. So troca valores - nenhum componente precisa saber que existe.
    --------------------------------------------------------------------------- */
 .dark {
-  --color-fundo: #0d1219;
+  --color-fundo: #0f1420;
   --color-superficie: #151d28;
   --color-superficie-2: #1b2530;
   --color-superficie-3: #22303f;
@@ -122,6 +135,15 @@
   --color-atencao-tenue: #2d2209;
   --color-atencao-borda: #7a5b13;
   --color-atencao-texto: #fbd77a;
+
+  --color-barra: #151c2a;
+  --color-trilho: #0f1420;
+  --color-pilula-texto: #b4bdcc;
+  --color-pilula-hover: #1f2838;
+  --color-contador: #3b7bf0;
+  --color-controle: #1f2838;
+  --color-controle-hover: #2a3548;
+  --color-resumo-mercadoria: #f2c230;
 
   /* No escuro as cores de operacao invertem fundo e texto: a linha continua
      ambar/verde e legivel, sem virar um facho de luz no meio da grade. */

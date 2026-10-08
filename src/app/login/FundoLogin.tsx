@@ -4,18 +4,11 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { AuroraBackground } from "@/components/ui/aurora-background";
 import GatewayFlow from "@/components/ui/gateway-flow";
-
-type Fundo = "fluxo" | "aurora";
-
-const CHAVE = "impakto:fundo-login";
+import { CHAVE_FUNDO, lerFundo, type Fundo } from "@/lib/fundo";
 
 type EstadoFundo = { fundo: Fundo; montado: boolean; escolher: (novo: Fundo) => void };
 
 const ContextoFundo = createContext<EstadoFundo | null>(null);
-
-function lerFundo(): Fundo {
-  return localStorage.getItem(CHAVE) === "aurora" ? "aurora" : "fluxo";
-}
 
 /**
  * Fundo animado so da tela de login: o fluxo (curvas convergindo para o
@@ -30,18 +23,14 @@ export function FundoLogin({ children }: { children: React.ReactNode }) {
   const [montado, setMontado] = useState(false);
 
   useEffect(() => {
-    try {
-      setFundo(lerFundo());
-    } catch {
-      /* navegador sem storage: fica o padrao */
-    }
+    setFundo(lerFundo());
     setMontado(true);
   }, []);
 
   const escolher = (novo: Fundo) => {
     setFundo(novo);
     try {
-      localStorage.setItem(CHAVE, novo);
+      localStorage.setItem(CHAVE_FUNDO, novo);
     } catch {
       /* navegador sem storage: a escolha vale so nesta sessao */
     }

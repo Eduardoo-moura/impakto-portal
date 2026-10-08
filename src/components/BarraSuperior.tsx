@@ -1,20 +1,23 @@
 import Link from "next/link";
-import { sair } from "@/lib/auth/acoes";
-import { Botao } from "@/components/ui/Botao";
-import { AlternarTema } from "@/components/AlternarTema";
-import { Logo } from "@/components/Logo";
+import { BotaoTemaQuadrado } from "@/components/AlternarTema";
 import { BotaoSugestao } from "@/components/BotaoSugestao";
+import { ChipUsuario } from "@/components/ChipUsuario";
+import { FundoBarra } from "@/components/FundoBarra";
+import { Logo } from "@/components/Logo";
+import type { PropsApiRest } from "@/components/admin/BotaoApiRest";
 
 /**
- * Barra do sistema.
+ * Barra do sistema, em tres zonas: marca e nome do modulo, abas em pilulas
+ * (controle segmentado) e, a direita, tema e chip do usuario. Embaixo, uma
+ * linha de resumo opcional (a portaria mostra o dia).
  *
- * Superficie clara de proposito: a marca e azul-marinho sobre transparente e
- * so aparece inteira sobre fundo claro - assim a logo dispensa a caixa branca
- * que a protegia na barra azul. O azul da marca continua presente no texto e
- * nos botoes, e o amarelo da logo vira o filete de acento embaixo.
+ * O nome do usuario fica no chip, a vista: vem do "USUARIO: <nome>" do
+ * desktop - o porteiro precisa ver de relance em nome de quem o turno esta
+ * sendo gravado. Trocar usuario, API REST e Sair ficam no menu do chip.
  *
- * O rotulo "USUARIO: <nome>" vem do desktop: o porteiro precisa ver de relance
- * em nome de quem o turno esta sendo gravado.
+ * Por tras, o mesmo fundo animado escolhido na tela de login (fluxo ou
+ * aurora): a identidade visual do portal comeca no login e continua na barra.
+ * Segue o tema sozinho e fica parado com o "reduzir movimento" do sistema.
  *
  * O botao de sugestao vem junto: a barra e o unico componente que toda tela
  * logada renderiza, entao ele aparece em todo lugar sem cada layout lembrar -
@@ -24,57 +27,76 @@ import { BotaoSugestao } from "@/components/BotaoSugestao";
 export function BarraSuperior({
   titulo,
   usuario,
-  ehAdmin = false,
-  acoes,
+  nivel,
+  abas,
+  apiRest = null,
+  trocarUsuario = false,
+  resumo,
   /** Para quem so tem um modulo, o portal nao e o inicio - o modulo e. */
   hrefInicio = "/portal",
 }: {
   titulo: string;
   usuario: string;
-  ehAdmin?: boolean;
-  acoes?: React.ReactNode;
+  nivel?: 1 | 2;
+  /** Abas (AbaPilula) que vao dentro do trilho; sem abas, o trilho nao aparece. */
+  abas?: React.ReactNode;
+  apiRest?: PropsApiRest | null;
+  trocarUsuario?: boolean;
+  /** Linha de status abaixo da barra. */
+  resumo?: React.ReactNode;
   hrefInicio?: string;
 }) {
   return (
     <>
-      <header className="sem-impressao sticky top-0 z-40 border-b border-borda bg-superficie shadow-sm">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
+      <header className="sem-impressao sticky top-0 z-40 bg-barra shadow-sm">
+        <FundoBarra />
+
+        {/* relative: sem ele o fundo animado, absoluto, pintaria por cima */}
+        <div className="relative flex h-16 items-center gap-4 px-4">
           <Link
             href={hrefInicio}
-            className="flex items-center gap-2 rounded px-1 py-0.5 text-sm font-black tracking-tight text-texto hover:bg-superficie-3"
+            className="flex shrink-0 items-center gap-2.5 rounded-md"
+            title="Início"
           >
             <Logo
-              className="h-8"
-              alt="IMPAKTO — inicio"
-              alternativa={<span>IMPAKTO</span>}
+              className="h-10"
+              alt="IMPAKTO — início"
+              alternativa={<span className="text-sm font-black tracking-tight">IMPAKTO</span>}
             />
-            <span className="text-texto-fraco">/</span>
-            <span className="font-semibold text-marca-contraste">{titulo}</span>
+            <span className="hidden text-base font-semibold text-texto min-[1100px]:inline">
+              {titulo}
+            </span>
           </Link>
 
-          <nav className="flex flex-1 flex-wrap items-center gap-1">{acoes}</nav>
+          <nav aria-label={titulo} className="flex min-w-0 flex-1 justify-center">
+            {abas ? (
+              <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-trilho p-1">
+                {abas}
+              </div>
+            ) : null}
+          </nav>
 
-          <div className="flex items-center gap-3">
-            <AlternarTema />
-            <span className="text-xs font-semibold uppercase tracking-wider text-texto-suave">
-              Usuario: <span className="text-texto">{usuario}</span>
-              {ehAdmin ? (
-                <span className="ml-2 rounded bg-marca-tenue px-1.5 py-0.5 text-[10px] text-marca-contraste">
-                  NIVEL 1
-                </span>
-              ) : null}
-            </span>
-            <form action={sair}>
-              <Botao type="submit" variante="secundario" tamanho="pequeno">
-                SAIR
-              </Botao>
-            </form>
+          <div className="flex shrink-0 items-center gap-2">
+            <BotaoTemaQuadrado />
+            <ChipUsuario
+              usuario={usuario}
+              nivel={nivel}
+              apiRest={apiRest}
+              trocarUsuario={trocarUsuario}
+            />
           </div>
         </div>
 
-        {/* filete amarelo: o acento da marca, agora que a barra e clara */}
-        <div className="h-[3px] w-full bg-marca-amarelo" />
+        {/* filete amarelo: o acento da marca */}
+        <div className="relative h-[3px] w-full bg-marca-amarelo" />
       </header>
+
+      {/* Fora do header sticky: rola junto e devolve a altura ao conteudo. */}
+      {resumo ? (
+        <p className="sem-impressao flex min-h-9 flex-wrap items-center justify-center gap-x-1.5 border-t border-b border-borda bg-barra px-4 py-1 text-xs text-texto-suave">
+          {resumo}
+        </p>
+      ) : null}
 
       <BotaoSugestao />
     </>

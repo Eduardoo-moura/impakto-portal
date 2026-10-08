@@ -1,10 +1,9 @@
 import { exigirDepartamento, nomeExibicao, rotaInicial } from "@/lib/auth/sessao";
 import { BarraSuperior } from "@/components/BarraSuperior";
-import { TrocarTurno } from "@/components/portaria/TrocarTurno";
+import { MenuPortaria } from "@/components/portaria/MenuPortaria";
+import { ResumoPortaria } from "@/components/portaria/ResumoPortaria";
 import { AvisosTempoReal } from "@/components/portaria/AvisosTempoReal";
 import { IndicadorCadastro } from "@/components/portaria/IndicadorCadastro";
-import { MenuPortaria } from "@/components/portaria/MenuPortaria";
-import { BotaoApiRest } from "@/components/admin/BotaoApiRest";
 import { recursosDoModulo } from "@/lib/api/catalogo";
 import { urlBase } from "@/lib/api/url";
 import { obterResumo } from "@/lib/portaria/dados";
@@ -21,37 +20,28 @@ export default async function LayoutPortaria({ children }: { children: React.Rea
       <BarraSuperior
         titulo="Portaria"
         usuario={nomeExibicao(sessao)}
-        ehAdmin={ehAdmin}
+        nivel={ehAdmin ? 1 : 2}
         hrefInicio={rotaInicial(sessao)}
-        acoes={
-          <>
-            {/* O menu carrega os contadores ao vivo de mercadoria e agenda:
-                aviso que some em 15 s nao serve para quem estava no portao. */}
-            <MenuPortaria ehAdmin={ehAdmin} />
-
-            {/* Integracao com sistema externo e decisao centralizada: so o
-                administrador da plataforma enxerga, e a acao revalida. */}
-            {sessao.perfil?.is_platform_admin ? (
-              <BotaoApiRest
-                moduloSlug="portaria"
-                moduloNome="Portaria"
-                recursos={recursosDoModulo("portaria")}
-                baseUrl={base}
-              />
-            ) : null}
-
-            {/* Troca de turno vale para todos os niveis: quem mais troca e o
-                nivel 2, que sequer enxerga o menu de nivel 1. */}
-            <TrocarTurno />
-          </>
+        // O menu carrega os contadores ao vivo de mercadoria e agenda: aviso
+        // que some em 15 s nao serve para quem estava no portao.
+        abas={<MenuPortaria ehAdmin={ehAdmin} />}
+        // Troca de turno vale para todos os niveis: quem mais troca e o nivel
+        // 2, que sequer enxerga o menu de nivel 1.
+        trocarUsuario
+        resumo={<ResumoPortaria resumo={resumo} />}
+        // Integracao com sistema externo e decisao centralizada: so o
+        // administrador da plataforma enxerga, e a acao revalida.
+        apiRest={
+          sessao.perfil?.is_platform_admin
+            ? {
+                moduloSlug: "portaria",
+                moduloNome: "Portaria",
+                recursos: recursosDoModulo("portaria"),
+                baseUrl: base,
+              }
+            : null
         }
       />
-
-      {/* Resumo do turno, mostrado tambem apos a troca de usuario. */}
-      <p className="sem-impressao border-b border-borda bg-superficie px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-texto-2">
-        Hoje: {resumo.entradas_hoje} entrada(s) · {resumo.dentro_agora} dentro agora ·{" "}
-        {resumo.mercadorias_pendentes} mercadoria(s) na portaria
-      </p>
 
       {children}
 

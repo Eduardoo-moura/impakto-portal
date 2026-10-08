@@ -4,11 +4,9 @@ import { BarraSuperior } from "@/components/BarraSuperior";
 import { Aviso } from "@/components/ui/Aviso";
 import { Icone } from "@/components/Icone";
 import { contarSugestoesNovas } from "@/lib/sugestoes/dados";
+import { GradeModulos } from "@/components/portal/GradeModulos";
 
 export const metadata = { title: "Portal — IMPAKTO" };
-
-/** Modulos ainda sem implementacao: aparecem, mas avisam. */
-const IMPLEMENTADOS = new Set(["portaria"]);
 
 export default async function PaginaPortal({
   searchParams,
@@ -21,9 +19,13 @@ export default async function PaginaPortal({
 
   return (
     <div className="min-h-screen">
-      <BarraSuperior titulo="Portal" usuario={nomeExibicao(sessao)} ehAdmin={!!sessao.perfil?.is_platform_admin} />
+      <BarraSuperior
+        titulo="Portal"
+        usuario={nomeExibicao(sessao)}
+        nivel={sessao.perfil?.is_platform_admin ? 1 : undefined}
+      />
 
-      <main className="mx-auto w-full max-w-5xl px-4 py-8">
+      <main className="mx-auto w-full max-w-[1200px] px-4 py-8">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-texto">
             Bem-vindo, {sessao.perfil?.full_name || nomeExibicao(sessao)}
@@ -36,7 +38,7 @@ export default async function PaginaPortal({
 
         {negado ? (
           <Aviso tom="erro" className="mb-6">
-            Voce nao tem autorizacao para o modulo <strong>{negado.toUpperCase()}</strong>. Peca
+            Você não tem autorização para o módulo <strong>{negado.toUpperCase()}</strong>. Peça
             acesso ao administrador.
           </Aviso>
         ) : null}
@@ -51,10 +53,10 @@ export default async function PaginaPortal({
             </span>
             <span className="min-w-0">
               <span className="block text-base font-bold text-marca-contraste">
-                Usuarios e setores
+                Usuários e setores
               </span>
               <span className="block text-sm text-marca-contraste">
-                Criar usuario e escolher em quais setores ele entra, com o nivel em cada um.
+                Criar usuário e escolher em quais setores ele entra, com o nível em cada um.
               </span>
             </span>
             <span className="ml-auto shrink-0 text-sm font-bold text-marca-link">Abrir →</span>
@@ -73,11 +75,13 @@ export default async function PaginaPortal({
               💡
             </span>
             <span className="min-w-0">
-              <span className="block text-base font-bold text-texto">Sugestoes solicitadas</span>
+              <span className="block text-base font-bold text-texto">Sugestões solicitadas</span>
               <span className="block text-sm text-texto-2">
-                {novas > 0
-                  ? `${novas} sugestao(oes) nova(s) esperando resposta.`
-                  : "Nenhuma sugestao nova."}
+                {novas === 0
+                  ? "Nenhuma sugestão nova."
+                  : novas === 1
+                    ? "1 sugestão nova esperando resposta."
+                    : `${novas} sugestões novas esperando resposta.`}
               </span>
             </span>
             <span className="ml-auto shrink-0 text-sm font-bold text-marca-link">Abrir →</span>
@@ -86,45 +90,11 @@ export default async function PaginaPortal({
 
         {sessao.departamentos.length === 0 ? (
           <Aviso tom="atencao">
-            Nenhum departamento vinculado a este usuario ainda. O administrador precisa liberar os
-            modulos em <code>user_departments</code>.
+            Nenhum departamento vinculado a este usuário ainda. O administrador precisa liberar os
+            módulos em <code>user_departments</code>.
           </Aviso>
         ) : (
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {sessao.departamentos.map((dep) => {
-              const pronto = IMPLEMENTADOS.has(dep.slug);
-              return (
-                <li key={dep.id}>
-                  <Link
-                    href={`/${dep.slug}`}
-                    className="group flex h-full flex-col gap-3 rounded-xl border border-borda bg-superficie p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-marca-500 hover:shadow-md"
-                  >
-                    <span className="flex items-center justify-between">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-marca-tenue text-marca-link group-hover:bg-marca-600 group-hover:text-white">
-                        <Icone nome={dep.icone} />
-                      </span>
-                      {dep.role === "admin" ? (
-                        <span className="rounded bg-marca-tenue px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-marca-contraste">
-                          Administrador
-                        </span>
-                      ) : null}
-                    </span>
-
-                    <span>
-                      <span className="block text-base font-bold text-texto">{dep.name}</span>
-                      <span className="mt-1 block text-sm leading-snug text-texto-2">
-                        {dep.description}
-                      </span>
-                    </span>
-
-                    <span className="mt-auto text-xs font-semibold uppercase tracking-wider text-marca-link">
-                      {pronto ? "Abrir modulo →" : "Em construcao"}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <GradeModulos departamentos={sessao.departamentos} />
         )}
       </main>
     </div>
