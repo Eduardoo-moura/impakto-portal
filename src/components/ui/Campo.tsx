@@ -49,7 +49,8 @@ export const Campo = forwardRef<HTMLInputElement, CampoProps>(function Campo(
 
 export interface SeletorProps extends SelectHTMLAttributes<HTMLSelectElement> {
   rotulo: string;
-  opcoes: ReadonlyArray<{ valor: string; rotulo: string }>;
+  /** `desabilitado`: aparece na lista mas nao pode ser escolhida (ex.: horario lotado). */
+  opcoes: ReadonlyArray<{ valor: string; rotulo: string; desabilitado?: boolean }>;
 }
 
 export const Seletor = forwardRef<HTMLSelectElement, SeletorProps>(function Seletor(
@@ -69,7 +70,7 @@ export const Seletor = forwardRef<HTMLSelectElement, SeletorProps>(function Sele
         className={`${baseInput} border-borda-forte focus:border-marca-500 ${className}`}
       >
         {opcoes.map((o) => (
-          <option key={o.valor} value={o.valor}>
+          <option key={o.valor} value={o.valor} disabled={o.desabilitado}>
             {o.rotulo}
           </option>
         ))}

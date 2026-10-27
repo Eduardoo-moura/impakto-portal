@@ -138,3 +138,17 @@ reservado, nao existe em servidor nenhum.
 5. Defina a senha e confirme a entrada.
 6. Abra o mesmo link de novo: tem de cair em `/login` com aviso de link vencido.
 7. Confira os dois eventos em **Portaria → Auditoria**.
+
+## 7. Fornecedor
+
+O fornecedor usa o mesmo caminho, com o CNPJ no lugar do login:
+
+1. `/login` → aba **Fornecedor** → **Esqueci minha senha** (`/login/esqueci-senha?tipo=fornecedor`).
+2. Informa o CNPJ. A Server Action `pedirRedefinicaoSenhaFornecedor` acha o acesso
+   pelo CNPJ e manda o link para o **e-mail de contato** do cadastro (o mesmo que e
+   o e-mail de login dele no Auth). Mesmo SMTP, template e `/auth/confirmar`.
+3. Depois de definir a senha, ele volta para `/fornecedor`.
+
+Sem e-mail de contato nada sai: o pedido vai para a trilha e quem gera senha nova
+e a Impakto, em **Administracao → Fornecedores**. Preencha o e-mail de cada
+fornecedor nessa lista (botao **Salvar** ao lado do campo) para liberar o recurso.

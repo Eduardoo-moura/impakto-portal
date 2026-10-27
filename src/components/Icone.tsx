@@ -12,6 +12,8 @@ const CAMINHOS: Record<string, string> = {
     "M3 8.5 12 4l9 4.5v7L12 20l-9-4.5zM3 8.5 12 13m0 0 9-4.5M12 13v7",
   agendamento:
     "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 14h2v2H9z",
+  recebimento:
+    "M2 6h12v10H2zM14 9h4l3 3v4h-7M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
   padrao: "M4 5h16v14H4zM4 9h16",
 };
 

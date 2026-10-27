@@ -6,8 +6,11 @@ import { NextResponse, type NextRequest } from "next/server";
  * por chave de API (`x-api-key`), conferida na propria rota. Passando por esta
  * porta, todo sistema externo levava 307 para /login - ele nao tem cookie - e a
  * API ficava inalcancavel de fora do navegador.
+ *
+ * `/acompanhar` e o acompanhamento da entrega pelo protocolo: o motorista e a
+ * transportadora nao tem login, so o numero (especificacao ACO-01).
  */
-const ROTAS_PUBLICAS = ["/login", "/auth", "/api/v1"];
+const ROTAS_PUBLICAS = ["/login", "/auth", "/api/v1", "/acompanhar"];
 
 /**
  * Renova a sessao a cada request e barra rota privada sem usuario.

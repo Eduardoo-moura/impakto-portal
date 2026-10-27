@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "IMPAKTO — Portal do Sistema",
   description:
-    "Portal corporativo IMPAKTO: portaria, compras, RH, TI, financeiro, estoque e agendamento.",
+    "Portal corporativo IMPAKTO: portaria, compras, RH, TI, financeiro, estoque, agendamento e recebimento.",
 };
 
 export const viewport: Viewport = {

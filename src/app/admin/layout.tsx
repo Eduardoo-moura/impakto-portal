@@ -19,6 +19,7 @@ export default async function LayoutAdmin({ children }: { children: React.ReactN
         abas={
           <>
             <AbaPilula href="/admin/usuarios" rotulo="Usuários e setores" />
+            <AbaPilula href="/admin/fornecedores" rotulo="Fornecedores" />
             <AbaPilula href="/admin/sugestoes" rotulo="Sugestões" contador={novas} />
           </>
         }

@@ -9,9 +9,9 @@ export const metadata = { title: "Entrar — IMPAKTO" };
 export default async function PaginaLogin({
   searchParams,
 }: {
-  searchParams: Promise<{ proximo?: string; erro?: string }>;
+  searchParams: Promise<{ proximo?: string; erro?: string; tipo?: string }>;
 }) {
-  const { proximo, erro } = await searchParams;
+  const { proximo, erro, tipo } = await searchParams;
 
   return (
     // Fundo claro: a marca e azul-marinho sobre transparente e so aparece
@@ -42,7 +42,9 @@ export default async function PaginaLogin({
           <div className="p-6">
             {erro === "inativo" ? (
               <Aviso tom="erro" className="mb-4">
-                Este usuario esta inativo. Procure o administrador.
+                {tipo === "fornecedor"
+                  ? "Este acesso de fornecedor está desativado. Fale com o Recebimento da Impakto."
+                  : "Este usuario esta inativo. Procure o administrador."}
               </Aviso>
             ) : null}
 
@@ -59,7 +61,13 @@ export default async function PaginaLogin({
               </Aviso>
             ) : null}
 
-            <FormularioLogin proximo={proximo || "/portal"} />
+            <FormularioLogin
+              proximo={proximo || "/portal"}
+              // link do portal do fornecedor que caiu no login abre a aba dele
+              tipoInicial={
+                tipo === "fornecedor" || proximo?.startsWith("/fornecedor") ? "fornecedor" : "usuario"
+              }
+            />
           </div>
         </div>
 

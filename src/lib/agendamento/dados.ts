@@ -40,61 +40,6 @@ export async function obterAgenda(dias = 1): Promise<LinhaAgenda[]> {
   return (data ?? []) as LinhaAgenda[];
 }
 
-export interface MeuAgendamento {
-  id: number;
-  visitante_nome: string;
-  visitante_documento: string | null;
-  visitante_telefone: string | null;
-  empresa: string | null;
-  placa: string | null;
-  previsto_em: string;
-  previsto_ate: string | null;
-  motivo: string | null;
-  observacao: string | null;
-  situacao: SituacaoAgendamento;
-  chegada_em: string | null;
-  recebido_por_login: string | null;
-  motivo_cancelamento: string | null;
-  criado_por_login: string | null;
-  anfitriao_nome: string | null;
-}
-
-/**
- * O que este usuario agendou. O RLS ja restringe ao proprio, exceto para quem
- * e da portaria ou do agendamento - que enxergam tudo, por isso o filtro
- * explicito quando `somenteMeus`.
- */
-export async function obterMeusAgendamentos({
-  somenteMeus = true,
-  dias = 30,
-}: { somenteMeus?: boolean; dias?: number } = {}): Promise<MeuAgendamento[]> {
-  const supabase = await supabaseServidor();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return [];
-
-  const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
-
-  let q = supabase
-    .from("agendamento")
-    .select(
-      "id, visitante_nome, visitante_documento, visitante_telefone, empresa, placa, previsto_em, previsto_ate, motivo, observacao, situacao, chegada_em, recebido_por_login, motivo_cancelamento, criado_por_login, anfitriao_nome",
-    )
-    .gte("previsto_em", desde)
-    .order("previsto_em", { ascending: false })
-    .limit(300);
-
-  if (somenteMeus) q = q.eq("criado_por", user.id);
-
-  const { data, error } = await q;
-  if (error) {
-    console.error("[agendamento] meus", error);
-    return [];
-  }
-  return (data ?? []) as MeuAgendamento[];
-}
-
 /** Um agendamento, para pre-preencher a entrada na portaria. */
 export async function obterAgendamento(id: number): Promise<LinhaAgenda | null> {
   const supabase = await supabaseServidor();
@@ -108,4 +53,92 @@ export async function obterAgendamento(id: number): Promise<LinhaAgenda | null> 
 
   if (error || !data) return null;
   return { ...data, setor: null, atrasado: false } as unknown as LinhaAgenda;
+}
+
+/** Visita como o painel do Agendamento mostra (Visitantes e Controle de portaria). */
+export interface VisitaPainel {
+  id: number;
+  visitante_nome: string;
+  visitante_documento: string | null;
+  empresa: string | null;
+  placa: string | null;
+  veiculo: string | null;
+  cor: string | null;
+  previsto_em: string;
+  motivo: string | null;
+  observacao: string | null;
+  situacao: SituacaoAgendamento;
+  chegada_em: string | null;
+  saida_em: string | null;
+  acesso_id: number | null;
+  anfitriao_nome: string | null;
+  criado_por: string | null;
+  setor: string | null;
+}
+
+/**
+ * Visitas entre dois instantes (ISO). O RLS ja limita: o setor Agendamento e
+ * a portaria enxergam tudo; os demais, o que agendaram.
+ */
+export async function obterVisitas(desde: string, ateExclusivo: string): Promise<VisitaPainel[]> {
+  const supabase = await supabaseServidor();
+  const [{ data, error }, { data: setores }] = await Promise.all([
+    supabase
+      .from("agendamento")
+      .select(
+        "id, visitante_nome, visitante_documento, empresa, placa, veiculo, cor, previsto_em, motivo, observacao, situacao, chegada_em, saida_em, acesso_id, anfitriao_nome, criado_por, department_id",
+      )
+      .gte("previsto_em", desde)
+      .lt("previsto_em", ateExclusivo)
+      .order("previsto_em")
+      .limit(1000),
+    supabase.from("departments").select("id, name"),
+  ]);
+  if (error) {
+    console.error("[agendamento] visitas", error);
+    return [];
+  }
+  const nomes = new Map((setores ?? []).map((d) => [d.id, d.name]));
+  const saidas = await saidasNoMovimento((data ?? []).map((v) => v.acesso_id));
+  return (data ?? []).map(({ department_id, ...v }) => ({
+    ...v,
+    // a saida dada direto no Movimento da portaria tambem encerra a visita
+    saida_em: v.saida_em ?? (v.acesso_id ? (saidas.get(v.acesso_id) ?? null) : null),
+    setor: department_id ? (nomes.get(department_id) ?? null) : null,
+  })) as VisitaPainel[];
+}
+
+/**
+ * Saida registrada no Movimento para as visitas que entraram por la. Quem nao
+ * tem o setor Portaria nao le o Movimento (RLS) - ai vale so a saida da visita.
+ */
+async function saidasNoMovimento(ids: Array<number | null>): Promise<Map<number, string>> {
+  const validos = [...new Set(ids.filter((id): id is number => !!id))];
+  if (validos.length === 0) return new Map();
+  const supabase = await supabaseServidor();
+  const { data } = await supabase
+    .from("portaria_acesso")
+    .select("id, saida_em")
+    .in("id", validos)
+    .not("saida_em", "is", null);
+  return new Map((data ?? []).map((a) => [a.id, a.saida_em as string]));
+}
+
+/**
+ * Quem esta dentro agora, de qualquer data (KPI do Controle de portaria - D-16).
+ * So conta a visita que teve entrada na portaria (acesso no Movimento): a
+ * chegada_em tambem e preenchida por mudanca de status ou cadastro "ja chegou",
+ * e isso nao quer dizer que a pessoa passou pelo portao.
+ */
+export async function contarVisitasDentro(): Promise<number> {
+  const supabase = await supabaseServidor();
+  const { data } = await supabase
+    .from("agendamento")
+    .select("id, acesso_id")
+    .eq("situacao", "CHEGOU")
+    .not("acesso_id", "is", null)
+    .is("saida_em", null)
+    .limit(1000);
+  const saidas = await saidasNoMovimento((data ?? []).map((v) => v.acesso_id));
+  return (data ?? []).filter((v) => !saidas.has(v.acesso_id as number)).length;
 }

@@ -11,6 +11,11 @@ export interface SessaoAtual {
   email: string | null;
   perfil: ProfileRow | null;
   departamentos: DepartamentoDoUsuario[];
+  /**
+   * Fornecedor do portal de recebimento: autentica no mesmo Auth, mas nao tem
+   * perfil nem departamento. Nunca entra nas telas internas.
+   */
+  ehFornecedor: boolean;
 }
 
 /** Nome exibido na barra: "USUARIO: <nome>" do desktop. */
@@ -62,11 +67,24 @@ export async function obterSessao(): Promise<SessaoAtual | null> {
     departamentos.sort((a, b) => a.ordem - b.ordem);
   }
 
+  // So quem nao tem perfil pode ser fornecedor - a consulta extra fica fora
+  // do caminho de todo usuario interno.
+  let ehFornecedor = false;
+  if (!perfil) {
+    const { data: acesso } = await supabase
+      .from("recebimento_fornecedor_acesso")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    ehFornecedor = !!acesso;
+  }
+
   return {
     userId: user.id,
     email: user.email ?? null,
     perfil: perfil ?? null,
     departamentos,
+    ehFornecedor,
   };
 }
 
@@ -78,6 +96,7 @@ export async function obterSessao(): Promise<SessaoAtual | null> {
  * O portal continua alcancavel pela URL e pelo logo da barra.
  */
 export function rotaInicial(sessao: SessaoAtual): string {
+  if (sessao.ehFornecedor) return "/fornecedor";
   if (sessao.perfil?.is_platform_admin) return "/portal";
   return sessao.departamentos.length === 1
     ? `/${sessao.departamentos[0].slug}`
@@ -87,6 +106,8 @@ export function rotaInicial(sessao: SessaoAtual): string {
 export async function exigirSessao(): Promise<SessaoAtual> {
   const sessao = await obterSessao();
   if (!sessao) redirect("/login");
+  // Toda tela interna passa por aqui: o fornecedor e devolvido ao portal dele.
+  if (sessao.ehFornecedor) redirect("/fornecedor");
   if (sessao.perfil && !sessao.perfil.active) redirect("/login?erro=inativo");
   return sessao;
 }

@@ -12,7 +12,15 @@ import { Botao } from "@/components/ui/Botao";
 import { Cartao } from "@/components/ui/Cartao";
 import { Confirmacao, Modal } from "@/components/ui/Modal";
 import { Campo } from "@/components/ui/Campo";
-import { aplicarMascaraPlaca, maiusculas, TAMANHO_PLACA } from "@/lib/portaria/mascaras";
+import { ModalExcluirVisita } from "@/components/agendamento/ModalExcluirVisita";
+import {
+  aplicarMascaraCpf,
+  aplicarMascaraPlaca,
+  cpfValido,
+  maiusculas,
+  MAX_CPF_FORMATADO,
+  TAMANHO_PLACA,
+} from "@/lib/portaria/mascaras";
 
 /**
  * Agenda do portao. O porteiro consulta quem e esperado hoje e, na chegada,
@@ -27,10 +35,13 @@ export function TelaAgendaPortaria({
   iniciais,
   dias,
   tipos,
+  ehAdmin = false,
 }: {
   iniciais: LinhaAgenda[];
   dias: number;
   tipos: string[];
+  /** Nivel 1: exclui a visita (e a entrada no Movimento, se ja entrou - 0025). */
+  ehAdmin?: boolean;
 }) {
   const supabase = supabaseNavegador();
   const router = useRouter();
@@ -43,6 +54,10 @@ export function TelaAgendaPortaria({
   const [recebendo, setRecebendo] = useState<LinhaAgenda | null>(null);
   const [placa, setPlaca] = useState("");
   const [tipo, setTipo] = useState("");
+  /** CPF informado no portao, para a visita agendada sem documento (0024). */
+  const [cpf, setCpf] = useState("");
+  const [erroEntrada, setErroEntrada] = useState<string | null>(null);
+  const [excluindo, setExcluindo] = useState<LinhaAgenda | null>(null);
 
   useEffect(() => setAgenda(iniciais), [iniciais]);
 
@@ -87,33 +102,42 @@ export function TelaAgendaPortaria({
     setRecebendo(a);
     setPlaca("");
     setTipo("");
+    setCpf("");
+    setErroEntrada(null);
     setAviso(null);
   };
 
-  const concluirEntrada = () =>
+  const concluirEntrada = () => {
+    const alvo = recebendo!;
+    // Agendada sem CPF: pede aqui mesmo, e a entrada vai direto para o
+    // Movimento. Antes, o porteiro era mandado ao formulario completo.
+    if (!alvo.visitante_documento && !cpfValido(cpf)) {
+      setErroEntrada(cpf ? "CPF invalido. Confira os numeros." : "Informe o CPF do visitante.");
+      return;
+    }
     iniciar(async () => {
-      const alvo = recebendo!;
-      const r = await registrarEntradaDaAgenda(alvo.id, { placa, tipoVeiculo: tipo });
+      const r = await registrarEntradaDaAgenda(alvo.id, {
+        placa,
+        tipoVeiculo: tipo,
+        documento: alvo.visitante_documento ? undefined : cpf,
+      });
 
       if (!r.ok) {
-        // sem CPF na agenda so o formulario completo resolve
-        if (r.semDocumento) {
-          setRecebendo(null);
-          abrirFormulario(alvo);
-          return;
-        }
-        setAviso({ tom: "erro", texto: r.erro ?? "Nao foi possivel registrar a entrada." });
+        setErroEntrada(
+          r.semDocumento ? "Informe o CPF do visitante." : (r.erro ?? "Nao foi possivel registrar a entrada."),
+        );
         return;
       }
 
       setRecebendo(null);
       setAviso({
         tom: "sucesso",
-        texto: `Entrada de ${alvo.visitante_nome} registrada e baixa dada na agenda.`,
+        texto: `Entrada de ${alvo.visitante_nome} registrada no movimento e baixa dada na agenda.`,
       });
       await recarregar();
       router.refresh();
     });
+  };
 
   const registrarSoChegada = (a: LinhaAgenda) =>
     iniciar(async () => {
@@ -228,6 +252,22 @@ export function TelaAgendaPortaria({
                       )}
                     </td>
                     <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                      {ehAdmin && (a.situacao === "AGENDADO" || a.situacao === "CHEGOU") ? (
+                        <Botao
+                          tamanho="pequeno"
+                          variante="fantasma"
+                          className="mr-2 text-erro-texto"
+                          disabled={pendente}
+                          title={
+                            a.acesso_id
+                              ? "Excluir a visita e a entrada no movimento"
+                              : "Excluir a visita"
+                          }
+                          onClick={() => setExcluindo(a)}
+                        >
+                          EXCLUIR
+                        </Botao>
+                      ) : null}
                       {a.situacao === "AGENDADO" ? (
                         <>
                           <Botao tamanho="pequeno" onClick={() => abrirRecebimento(a)}>
@@ -297,6 +337,22 @@ export function TelaAgendaPortaria({
             ) : null}
           </div>
 
+          {!recebendo?.visitante_documento ? (
+            <Campo
+              rotulo="CPF do visitante *"
+              value={cpf}
+              autoFocus
+              inputMode="numeric"
+              maxLength={MAX_CPF_FORMATADO}
+              suspeito={cpf.replace(/\D/g, "").length === 11 && !cpfValido(cpf)}
+              onChange={(e) => {
+                setCpf(aplicarMascaraCpf(e.target.value));
+                setErroEntrada(null);
+              }}
+              dica="A visita foi agendada sem CPF — informe para lançar a entrada no movimento."
+            />
+          ) : null}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Campo
               rotulo="Placa"
@@ -318,6 +374,8 @@ export function TelaAgendaPortaria({
             </datalist>
           </div>
 
+          {erroEntrada ? <Aviso tom="erro">{erroEntrada}</Aviso> : null}
+
           <p className="text-xs text-texto-suave">
             Precisa registrar ajudantes, prestador ou agregado?{" "}
             <button
@@ -335,6 +393,17 @@ export function TelaAgendaPortaria({
           </p>
         </div>
       </Modal>
+
+      <ModalExcluirVisita
+        visita={excluindo}
+        onFechar={() => setExcluindo(null)}
+        onExcluida={(mensagem) => {
+          setExcluindo(null);
+          setAviso({ tom: "sucesso", texto: mensagem });
+          void recarregar();
+          router.refresh();
+        }}
+      />
 
       <Confirmacao
         aberto={confirmando !== null}

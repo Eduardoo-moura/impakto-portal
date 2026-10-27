@@ -30,7 +30,12 @@ export const MODULOS: Record<string, ConfigModulo> = {
   ti: { cor: "#3FB3C9", pronto: false, descricao: "Chamados, ativos e acessos" },
   financeiro: { cor: "#4FBF86", pronto: false, descricao: "Contas a pagar e a receber" },
   estoque: { cor: "#B48CF0", pronto: false, descricao: "Entradas, saídas e inventário" },
-  agendamento: { cor: "#E57B5A", pronto: true, descricao: "Agenda de visitas e entregas" },
+  agendamento: { cor: "#E57B5A", pronto: true, descricao: "Agenda de visitas" },
+  recebimento: {
+    cor: "#8FA14A",
+    pronto: true,
+    descricao: "Agendamento de entregas, doca, fornecedores e relatórios",
+  },
 };
 
 /** Modulo cadastrado no banco e ainda sem entrada aqui: neutro e em construcao. */

@@ -43,6 +43,19 @@ export async function GET(request: NextRequest) {
     return paraLogin("inativo");
   }
 
+  // Fornecedor nao tem perfil: quem diz se ele esta ativo e o acesso.
+  if (!perfil) {
+    const { data: acesso } = await supabase
+      .from("recebimento_fornecedor_acesso")
+      .select("ativo")
+      .eq("user_id", data.user.id)
+      .maybeSingle();
+    if (acesso && !acesso.ativo) {
+      await supabase.auth.signOut();
+      return NextResponse.redirect(new URL("/login?tipo=fornecedor&erro=inativo", origin));
+    }
+  }
+
   await registrarPedidoDeSenha(
     perfil?.login ?? data.user.email ?? "?",
     "link de redefinicao aberto",

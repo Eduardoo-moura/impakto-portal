@@ -4,7 +4,13 @@ import { Logo } from "@/components/Logo";
 
 export const metadata = { title: "Recuperar senha — IMPAKTO" };
 
-export default function PaginaEsqueciSenha() {
+export default async function PaginaEsqueciSenha({
+  searchParams,
+}: {
+  searchParams: Promise<{ tipo?: string }>;
+}) {
+  const fornecedor = (await searchParams).tipo === "fornecedor";
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-fundo p-4">
       <div className="w-full max-w-sm">
@@ -26,10 +32,11 @@ export default function PaginaEsqueciSenha() {
           <div className="h-1 w-full bg-marca-amarelo" />
           <div className="p-6">
             <p className="mb-5 text-sm text-texto-2">
-              Informe seu usuario. Enviamos um link para o e-mail do seu cadastro e por ele voce
-              define uma senha nova.
+              {fornecedor
+                ? "Informe o CNPJ da sua empresa. Enviamos um link para o e-mail de contato cadastrado na Impakto e por ele você define uma senha nova."
+                : "Informe seu usuario. Enviamos um link para o e-mail do seu cadastro e por ele voce define uma senha nova."}
             </p>
-            <FormularioEsqueciSenha />
+            <FormularioEsqueciSenha fornecedor={fornecedor} />
           </div>
         </div>
 

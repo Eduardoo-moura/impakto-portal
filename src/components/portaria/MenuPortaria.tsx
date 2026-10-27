@@ -70,7 +70,7 @@ export function MenuPortaria({ ehAdmin }: { ehAdmin: boolean }) {
     <>
       {item("/portaria", "Movimento")}
       {item("/portaria/mercadorias", "Mercadorias", pendentes)}
-      {item("/portaria/agendamento", "Agenda", esperados)}
+      {item("/portaria/agendamento", "Agendamento", esperados)}
       {item("/portaria/relatorios", "Relatórios")}
       {/* Nivel 1: o menu fica oculto para o nivel 2 E a rota revalida.
           Esconder botao nao e autorizacao (PROJETO-WEB 4.9). */}

@@ -286,6 +286,120 @@ abas, linha de resumo, API REST e troca de usuário.
   enquanto a tela estiver aberta; a aurora é só CSS. Os dois ficam parados com o "reduzir
   movimento" do sistema.
 
+## 20. Recebimento de mercadorias: módulo próprio, a partir do protótipo
+
+Referência: `ESPECIFICACAO-MIGRACAO.md` (protótipo HTML que guardava tudo no `localStorage`).
+Dele vieram regras, dados, fluxos, permissões e textos; a implementação foi descartada.
+Migration `0021`, código em `src/lib/recebimento/` e `src/components/recebimento/`.
+
+- **Módulo separado do Agendamento.** Setor `recebimento`, rota `/recebimento`. O Agendamento
+  continua sendo a agenda de visitas (§13). As telas "Visitantes" e "Controle de portaria" do
+  protótipo **não** foram trazidas: o portal já tem a agenda de visitas e a entrada pela portaria,
+  com regras melhores (CPF, foto, auditoria).
+- **Perfis da especificação no modelo do portal:**
+
+  | Protótipo | Aqui |
+  |---|---|
+  | `admin` | Nível 1 do setor Recebimento (ou administrador da plataforma) |
+  | `recebimento` | Nível 2 do setor Recebimento |
+  | `portaria` | Quem tem o setor Portaria **e** o setor Recebimento: faz o check-in no quadro |
+  | `compras` | Sem perfil próprio. Quem precisar ver o quadro recebe o setor Recebimento |
+
+  O módulo Portaria **não** foi alterado: o porteiro que faz o check-in recebe também o setor
+  Recebimento (nível 2) e opera pelo `/recebimento`. Relatórios ficam para todo o setor
+  Recebimento, inclusive o de manuais (D-12).
+- **Transições por perfil (D-08)**, conferidas em `recebimento_mover`: portaria faz o check-in e
+  pode desfazê-lo; o Recebimento anda entre Pátio, Descarga e Concluído nos dois sentidos, mas não
+  entra nem sai de Agendado; o nível 1 move para qualquer coluna.
+- **Nada é apagado (D-02).** O "não compareceu" vira `CANCELADO` com motivo, depois do horário
+  **mais uma tolerância configurável, padrão 30 min** (D-03). O "excluir" do administrador também
+  é cancelamento com motivo. Cada mudança grava `recebimento_evento` (D-09) e o carimbo da etapa
+  (`chegada_em`, `inicio_descarga_em`, `concluido_em` — D-10).
+- **Caminhão sem aviso (D-04).** O manual tem "o veículo já está no portão": nasce em
+  Aguardando no pátio, sem reservar horário — a doca já está ocupada de fato.
+- **Vaga revalidada no banco (D-06)**, com trava por data (`pg_advisory_xact_lock`). A grade da
+  tela é só uma prévia. A janela de descarga **não** precisa caber no expediente nem desviar do
+  almoço (D-05, mantido como no protótipo).
+- **Duração da descarga congelada no agendamento.** Mudar o tempo de um veículo nas
+  configurações não mexe nas reservas já feitas.
+- **Protocolo** `IMK-AAAAMMDD-NNNN` sempre com a data de criação, único no banco (D-07).
+- **Kanban mostra também o pátio de dias anteriores**, em âmbar (a cor de pendência da grade da
+  portaria). O protótipo escondia tudo que não era de hoje; um caminhão parado desde ontem não
+  pode sumir. Os indicadores contam só hoje.
+- **Fornecedor é usuário do Supabase Auth sem perfil.** Não aparece em `/admin/usuarios`, não
+  recebe setor e é barrado de toda tela interna (`exigirSessao`). O vínculo é
+  `recebimento_fornecedor_acesso`; o gatilho de perfil ignora `user_metadata.tipo = fornecedor`.
+- **Login do fornecedor pelo CNPJ** (aba Fornecedor no login). O servidor acha o e-mail do Auth
+  pelo CNPJ (`recebimento_fornecedor_acesso` → Auth). Esse e-mail é o **de contato** do cadastro,
+  quando há; sem ele (ou se já for de outra conta do portal), é o sintético
+  `<cnpj>@fornecedor.<NEXT_PUBLIC_DOMINIO_LOGIN>`. A senha é gerada pelo nível 1 em Fornecedores,
+  aparece uma vez e precisa ser trocada no primeiro acesso (D-23). Desativar bane o usuário no Auth
+  e corta o RLS.
+- **"Esqueci minha senha" do fornecedor**, pelo CNPJ (`/login/esqueci-senha?tipo=fornecedor`). O
+  link vai para o e-mail de contato do cadastro, pelo mesmo SMTP, template e rota
+  (`/auth/confirmar`) dos usuários; nunca para um endereço digitado na hora. Resposta única, exista
+  o CNPJ ou não. Sem e-mail de contato nada é enviado e o pedido fica na trilha — quem gera senha
+  nova é a Impakto. O e-mail de contato pode ser trocado na lista de fornecedores sem gerar senha.
+- **Login do usuário aceita o nome completo**, além de login e e-mail, desde que o nome seja único
+  entre os ativos. Dois homônimos caem no erro genérico.
+- **Base do ERP importada pela tela** (CSV do rel061, lido no navegador em Windows-1252). Importa
+  todas as linhas e guarda a `SITUACAO`; nenhum fornecedor é apagado (D-30 continua em aberto).
+  O CNPJ do cadastro precisa ser válido para gerar acesso. Dois códigos do ERP com o mesmo CNPJ:
+  só um entra, porque o login é o CNPJ.
+- **Cadastro de fornecedores na Administração.** Aba **Fornecedores** em `/admin`, ao lado de
+  Usuários e setores: o fornecedor é uma conta do portal. É a mesma tela do Recebimento (nível 1),
+  com importação do ERP, geração de acesso e o **cadastro manual** de quem ainda não está no ERP.
+  O manual recusa CNPJ ou código repetidos; sem código do ERP, grava `M` + CNPJ. Limite conhecido:
+  quando esse fornecedor chegar depois na importação do rel061, com o código de verdade, ele entra
+  como outra linha com o mesmo CNPJ — o acesso continua na linha manual.
+- **Validações (D-21):** CNPJ com dígito verificador, placa nos dois formatos da portaria,
+  telefone com DDD.
+- **Fornecedor cancela o próprio agendamento** enquanto o veículo não chegou (parte de D-28/EV-1).
+  Remarcar é cancelar e agendar de novo.
+- **Acompanhamento público** em `/acompanhar` (rota pública no middleware), por
+  `recebimento_acompanhar`, que devolve só protocolo, fornecedor, veículo, volumes, ajudantes,
+  horário e status. Sem Realtime para quem não tem login: consulta a cada 5 s enquanto a entrega
+  estiver em andamento.
+- **WhatsApp** só aparece com `NEXT_PUBLIC_WHATSAPP_RECEBIMENTO` configurado (D-29).
+
+- **Portal do fornecedor com as páginas públicas do protótipo** (`localhost:8080`: Início,
+  Dúvidas, Acompanhamento e o fluxo de agendamento). `/fornecedor` abre na Início, com as abas
+  Início · Meus agendamentos · Novo agendamento · Acompanhar · Dúvidas. Visual do protótipo com os
+  tokens do projeto: o amarelo é o `destaque` das abas e o azul-escuro é o `marca-900`.
+- **Módulo Agendamento = painel administrativo do protótipo** (`admin/dashboard.html`), "com todos
+  os acessos", **no layout padrão do portal**: barra superior com abas em pílula, sem o menu lateral
+  do protótipo. Abas Visitantes · Controle de portaria · Relatórios (entradas, manuais ou todos,
+  numa aba só) · Fornecedores · Configurações. Saíram a pedido o Kanban da doca ("Recebimento" no
+  protótipo), que fica só no módulo Recebimento, e Usuários, que fica só em `/admin/usuarios`.
+- **Setor Agendamento vale o setor Recebimento** (0023): `recebimento_operador()` e
+  `recebimento_admin()` contam os dois setores, e as funções/policies da 0021/0022 foram reescritas
+  com eles. Nível 1 do Agendamento = administrador (Fornecedores e Configurações); nível 2 = equipe.
+  Quem não alcança uma aba vê "Acesso restrito", como no protótipo.
+- **Visitantes e Controle de portaria do protótipo** sobre a agenda de visitas (§13): reunião de 1 h
+  nos horários fixos 08–11 h e 13–16 h (D-13 mantido), uma visita por horário na empresa inteira
+  (`agendamento_horario_ocupado`), sem fim de semana, exclusão com confirmação (D-15). A visita
+  ganhou veículo, cor e saída; entrada e saída são o instante do clique, com "reabrir" para a saída
+  por engano (`agendamento_visita_entrada`/`_saida`). A antiga tela de visitas do Agendamento foi
+  substituída por essas duas.
+- **Confirmar a entrada da visita lança no Movimento** (0024), nas duas portas: na Agenda da
+  Portaria e no Controle de portaria do Agendamento. A visita agendada sem CPF não manda mais o
+  porteiro ao formulário completo: o documento é pedido na própria janela (na Agenda, CPF válido,
+  como para o motorista; no Controle, CNH, CPF ou RG — 11 dígitos têm de ser CPF válido). A saída
+  registrada no Controle é lançada no mesmo acesso do Movimento; "reabrir" só vale para visita sem
+  acesso, porque a saída do Movimento se corrige no Movimento.
+- **Excluir a visita na agenda exclui a entrada no Movimento** (0025, `agendamento_excluir_visita`),
+  no calendário de Visitantes, no Controle de portaria e na Agenda da Portaria (botão só para o
+  nível 1). A visita excluída some das listas. A visita não é apagada: fica cancelada
+  com o motivo, como já era. O acesso no Movimento é apagado com a mesma trilha da exclusão da
+  Portaria (registro inteiro na auditoria). Visita que não entrou: quem agendou ou o nível 1.
+  Visita que entrou: só o nível 1 do Agendamento ou da Portaria, e com motivo — é exclusão de
+  registro de movimento.
+
+Fica em aberto: limite de tentativas no acompanhamento público (o protocolo é adivinhável e
+expõe o nome do fornecedor), critério de filtro do rel061 (D-30), número do WhatsApp (D-29) e a
+migração dos dados do `localStorage` do protótipo (§16 da especificação), que depende dos arquivos
+exportados de cada máquina.
+
 ## Lacunas que precisam de decisão do usuário
 
 Herdadas do §13 do PROJETO-WEB, atualizadas para esta implementação:

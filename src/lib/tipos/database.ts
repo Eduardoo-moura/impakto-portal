@@ -220,6 +220,10 @@ export type AgendamentoRow = {
   empresa: string | null;
   placa: string | null;
   placa_norm: string;
+  /** Controle de portaria do Agendamento (0023). */
+  veiculo: string | null;
+  cor: string | null;
+  saida_em: Timestamp | null;
   previsto_em: Timestamp;
   previsto_ate: Timestamp | null;
   anfitriao_id: string | null;
@@ -301,6 +305,149 @@ export type SugestaoRow = {
   atualizado_em: Timestamp;
 };
 
+// ---------------------------------------------------------------------------
+// Recebimento (0021)
+// ---------------------------------------------------------------------------
+export type StatusRecebimento = "AGENDADO" | "PATIO" | "DESCARGA" | "CONCLUIDO" | "CANCELADO";
+export type OrigemRecebimento = "PORTAL" | "MANUAL";
+
+export type RecebimentoConfigRow = {
+  id: number;
+  /** "HH:MM:SS" */
+  horario_abertura: string;
+  horario_fechamento: string;
+  /** isodow: 1 = segunda ... 7 = domingo */
+  dias_uteis: number[];
+  pausa_inicio: string | null;
+  pausa_fim: string | null;
+  vagas_doca: number;
+  antecedencia_horas: number;
+  tolerancia_atraso_min: number;
+  limite_volumes_reforco: number;
+  ajudantes_reforco: number;
+  atualizado_em: Timestamp;
+  atualizado_por_login: string | null;
+};
+
+export type RecebimentoTipoVeiculoRow = {
+  id: number;
+  nome: string;
+  duracao_min: number;
+  ajudantes: number;
+  ativo: boolean;
+  ordem: number;
+};
+
+export type RecebimentoBloqueioRow = {
+  data: string;
+  motivo: string;
+  criado_por_login: string | null;
+  criado_em: Timestamp;
+};
+
+export type RecebimentoFornecedorRow = {
+  id: number;
+  codigo_erp: string;
+  razao_social: string;
+  nome_fantasia: string | null;
+  cnpj: string | null;
+  ie: string | null;
+  cidade: string | null;
+  uf: string | null;
+  ramo: string | null;
+  situacao_erp: string | null;
+  importado_em: Timestamp;
+};
+
+export type RecebimentoFornecedorAcessoRow = {
+  user_id: string;
+  fornecedor_id: number;
+  cnpj: string;
+  email_contato: string | null;
+  ativo: boolean;
+  trocar_senha: boolean;
+  enviado_em: Timestamp;
+  enviado_por_login: string | null;
+  ultimo_acesso_em: Timestamp | null;
+  criado_em: Timestamp;
+};
+
+export type RecebimentoAgendamentoRow = {
+  id: number;
+  protocolo: string;
+  origem: OrigemRecebimento;
+  fornecedor_id: number | null;
+  fornecedor_nome: string;
+  fornecedor_cnpj: string | null;
+  carro_proprio: boolean;
+  transportadora_nome: string | null;
+  transportadora_cnpj: string | null;
+  motorista_nome: string | null;
+  motorista_telefone: string | null;
+  placa: string | null;
+  tipo_veiculo_id: number | null;
+  veiculo: string;
+  duracao_min: number;
+  volumes: number;
+  ajudantes: number;
+  /** yyyy-MM-dd, horario de parede da portaria */
+  data: string;
+  /** "HH:MM:SS" */
+  hora: string;
+  status: StatusRecebimento;
+  motivo_cancelamento: string | null;
+  numero_pedido: string | null;
+  nota_fiscal: string | null;
+  criado_por: string | null;
+  criado_por_login: string | null;
+  criado_em: Timestamp;
+  atualizado_em: Timestamp;
+  chegada_em: Timestamp | null;
+  inicio_descarga_em: Timestamp | null;
+  concluido_em: Timestamp | null;
+  cancelado_em: Timestamp | null;
+  cancelado_por_login: string | null;
+};
+
+export type RecebimentoEventoRow = {
+  id: number;
+  agendamento_id: number;
+  status_de: StatusRecebimento | null;
+  status_para: StatusRecebimento;
+  usuario_id: string | null;
+  usuario_login: string | null;
+  ocorrido_em: Timestamp;
+  observacao: string | null;
+};
+
+/** Linha devolvida por public.recebimento_slots() */
+export type SlotRecebimentoDb = {
+  hora: string;
+  disponivel: boolean;
+  motivo: "FECHADO" | "BLOQUEADO" | "ANTECEDENCIA" | "PASSADO" | "LOTADO" | null;
+};
+
+/** Linha devolvida por public.recebimento_fornecedores() */
+export type LinhaFornecedorDb = {
+  id: number;
+  codigo_erp: string;
+  razao_social: string;
+  nome_fantasia: string | null;
+  cnpj: string | null;
+  ie: string | null;
+  cidade: string | null;
+  uf: string | null;
+  ramo: string | null;
+  situacao_erp: string | null;
+  com_acesso: boolean;
+  acesso_ativo: boolean;
+  email_contato: string | null;
+  enviado_em: Timestamp | null;
+  enviado_por_login: string | null;
+  ultimo_acesso_em: Timestamp | null;
+  total: number;
+};
+
 type Tabela<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
   Row: Row;
   Insert: Insert;
@@ -327,6 +474,13 @@ export type Database = {
       portaria_auditoria: Tabela<AuditoriaRow>;
       api_chave: Tabela<ApiChaveRow>;
       agendamento: Tabela<AgendamentoRow>;
+      recebimento_config: Tabela<RecebimentoConfigRow>;
+      recebimento_tipo_veiculo: Tabela<RecebimentoTipoVeiculoRow>;
+      recebimento_bloqueio: Tabela<RecebimentoBloqueioRow>;
+      recebimento_fornecedor: Tabela<RecebimentoFornecedorRow>;
+      recebimento_fornecedor_acesso: Tabela<RecebimentoFornecedorAcessoRow>;
+      recebimento_agendamento: Tabela<RecebimentoAgendamentoRow>;
+      recebimento_evento: Tabela<RecebimentoEventoRow>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -384,7 +538,13 @@ export type Database = {
         Returns: LinhaAgendaDb[];
       };
       agendamento_registrar_entrada: {
-        Args: { p_id: number; p_placa?: string | null; p_tipo_veiculo?: string | null };
+        Args: {
+          p_id: number;
+          p_placa?: string | null;
+          p_tipo_veiculo?: string | null;
+          /** 0024: documento informado no portao, para a visita agendada sem ele. */
+          p_documento?: string | null;
+        };
         Returns: Json;
       };
       agendamento_marcar_chegada: {
@@ -395,6 +555,47 @@ export type Database = {
         Args: { p_id: number; p_motivo?: string | null };
         Returns: undefined;
       };
+      recebimento_fornecedor_atual: { Args: Record<string, never>; Returns: number | null };
+      recebimento_operador: { Args: Record<string, never>; Returns: boolean };
+      recebimento_admin: { Args: Record<string, never>; Returns: boolean };
+      agendamento_horario_ocupado: {
+        Args: { p_inicio: string; p_ignorar?: number | null };
+        Returns: boolean;
+      };
+      agendamento_visita_entrada: {
+        Args: {
+          p_id: number;
+          p_documento?: string | null;
+          p_placa?: string | null;
+          p_veiculo?: string | null;
+          p_cor?: string | null;
+          p_observacao?: string | null;
+        };
+        Returns: Json;
+      };
+      agendamento_visita_saida: { Args: { p_id: number; p_reabrir?: boolean }; Returns: undefined };
+      agendamento_excluir_visita: { Args: { p_id: number; p_motivo?: string | null }; Returns: Json };
+      recebimento_slots: {
+        Args: { p_data: string; p_tipo_veiculo_id: number; p_portal?: boolean; p_fuso?: string };
+        Returns: SlotRecebimentoDb[];
+      };
+      recebimento_expirar: { Args: { p_fuso?: string }; Returns: number };
+      recebimento_criar: { Args: { p_dados: Json; p_fuso?: string }; Returns: Json };
+      recebimento_mover: {
+        Args: { p_id: number; p_para: string; p_observacao?: string | null };
+        Returns: Json;
+      };
+      recebimento_cancelar: {
+        Args: { p_id: number; p_motivo?: string | null };
+        Returns: undefined;
+      };
+      recebimento_acompanhar: { Args: { p_protocolo: string; p_fuso?: string }; Returns: Json };
+      recebimento_regras_publicas: { Args: Record<string, never>; Returns: Json };
+      recebimento_fornecedores: {
+        Args: { p_busca?: string | null; p_filtro?: string; p_limite?: number; p_offset?: number };
+        Returns: LinhaFornecedorDb[];
+      };
+      recebimento_importar_fornecedores: { Args: { p_linhas: Json }; Returns: Json };
       api_chave_autenticar: {
         Args: { p_hash: string; p_ip?: string | null; p_limite?: number };
         Returns: Json;

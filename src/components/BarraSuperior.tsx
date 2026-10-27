@@ -34,6 +34,8 @@ export function BarraSuperior({
   resumo,
   /** Para quem so tem um modulo, o portal nao e o inicio - o modulo e. */
   hrefInicio = "/portal",
+  /** O fornecedor externo nao manda sugestao: o canal e da equipe. */
+  sugestoes = true,
 }: {
   titulo: string;
   usuario: string;
@@ -45,6 +47,7 @@ export function BarraSuperior({
   /** Linha de status abaixo da barra. */
   resumo?: React.ReactNode;
   hrefInicio?: string;
+  sugestoes?: boolean;
 }) {
   return (
     <>
@@ -98,7 +101,7 @@ export function BarraSuperior({
         </p>
       ) : null}
 
-      <BotaoSugestao />
+      {sugestoes ? <BotaoSugestao /> : null}
     </>
   );
 }

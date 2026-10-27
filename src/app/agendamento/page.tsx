@@ -1,18 +1,9 @@
-import { TelaAgendamento } from "@/components/agendamento/TelaAgendamento";
-import { obterMeusAgendamentos } from "@/lib/agendamento/dados";
-import { exigirDepartamento } from "@/lib/auth/sessao";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function PaginaAgendamento() {
-  const { sessao } = await exigirDepartamento("agendamento");
-
-  // quem cuida da agenda (ou opera o portao) enxerga tudo; os demais, o seu
-  const podeVerTudo =
-    !!sessao.perfil?.is_platform_admin ||
-    sessao.departamentos.some((d) => d.slug === "agendamento" || d.slug === "portaria");
-
-  const lista = await obterMeusAgendamentos({ somenteMeus: !podeVerTudo });
-
-  return <TelaAgendamento iniciais={lista} podeVerTudo={podeVerTudo} />;
+/**
+ * O Kanban da doca saiu do Agendamento (fica no modulo Recebimento): a
+ * entrada do modulo e a agenda de visitantes.
+ */
+export default function PaginaAgendamento() {
+  redirect("/agendamento/visitantes");
 }

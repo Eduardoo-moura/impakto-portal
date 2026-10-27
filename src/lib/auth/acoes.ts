@@ -10,6 +10,13 @@ import {
 } from "@/lib/portaria/auditoria";
 import { urlBase } from "@/lib/api/url";
 import { DOMINIO_LOGIN, SENHA_MINIMA } from "@/lib/portaria/constantes";
+import { somenteDigitos } from "@/lib/portaria/mascaras";
+import {
+  emailDeLoginPorCnpj,
+  emailSintetico,
+  sincronizarEmailDeLogin,
+} from "@/lib/recebimento/contaFornecedor";
+import { documentoFornecedorValido } from "@/lib/recebimento/documento";
 
 export interface EstadoFormulario {
   erro?: string;
@@ -26,21 +33,48 @@ export interface EstadoFormulario {
  * procuraria um e-mail que nao existe mais. O dominio padrao continua como
  * ultimo recurso, para quem ainda nao tem perfil ou quando falta a service key.
  *
+ * Aceita tambem o NOME completo do cadastro, desde que ele seja unico: dois
+ * "JOAO DA SILVA" nao podem virar uma tentativa de senha na conta errada.
+ * Login nao tem espaco, entao com espaco o nome e procurado primeiro.
+ *
  * Nao e exportada: sozinha ela seria um endpoint que confirma se um login
  * existe. A mensagem de erro do login continua unica e generica.
  */
 async function emailDoIdentificador(identificador: string): Promise<string> {
-  const bruto = identificador.trim();
+  const bruto = identificador.trim().replace(/\s+/g, " ");
   if (bruto.includes("@")) return bruto.toLowerCase();
 
   try {
     if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const { data } = await supabaseAdmin()
-        .from("profiles")
-        .select("email")
-        .eq("login", bruto.toUpperCase())
-        .maybeSingle();
-      if (data?.email) return data.email.toLowerCase();
+      const admin = supabaseAdmin();
+
+      const porLogin = async () => {
+        if (/\s/.test(bruto)) return null;
+        const { data } = await admin
+          .from("profiles")
+          .select("email")
+          .eq("login", bruto.toUpperCase())
+          .maybeSingle();
+        return data?.email ?? null;
+      };
+
+      const porNome = async () => {
+        // ilike sem curinga: compara sem caixa, e o que o usuario digitou
+        // nao pode virar padrao de busca
+        const literal = bruto.replace(/[\\%_]/g, (c) => `\\${c}`);
+        const { data } = await admin
+          .from("profiles")
+          .select("email")
+          .ilike("full_name", literal)
+          .eq("active", true)
+          .limit(2);
+        return data?.length === 1 ? data[0].email : null;
+      };
+
+      const email = /\s/.test(bruto)
+        ? ((await porNome()) ?? (await porLogin()))
+        : ((await porLogin()) ?? (await porNome()));
+      if (email) return email.toLowerCase();
     }
   } catch {
     // sem cadastro alcancavel, cai no dominio padrao
@@ -137,6 +171,62 @@ export async function entrar(
 }
 
 /**
+ * Login do fornecedor: CNPJ do cadastro + senha gerada pela administracao.
+ *
+ * O e-mail do Auth e derivado do CNPJ (ver DOMINIO_FORNECEDOR), entao um
+ * usuario interno nunca entra por esta porta, nem o fornecedor pela outra.
+ * Mesma regra da porta de dentro: mensagem unica, recusa na trilha.
+ */
+export async function entrarFornecedor(
+  _estado: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const cnpj = somenteDigitos(String(formData.get("cnpj") ?? ""));
+  const senha = String(formData.get("senha") ?? "");
+
+  if (!cnpj || !senha) return { erro: "Preencha o CNPJ e a senha para continuar." };
+  if (!documentoFornecedorValido(cnpj)) return { erro: "CNPJ inválido. Confira os números." };
+
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: await emailDeLoginPorCnpj(cnpj),
+    password: senha,
+  });
+
+  if (error || !data.user) {
+    await registrarLoginRecusado(`FORNECEDOR ${cnpj}`, error?.message ?? "credenciais invalidas");
+    return { erro: "CNPJ ou senha inválidos." };
+  }
+
+  const { data: acesso } = await supabase
+    .from("recebimento_fornecedor_acesso")
+    .select("ativo, trocar_senha")
+    .eq("user_id", data.user.id)
+    .maybeSingle();
+
+  if (!acesso?.ativo) {
+    await supabase.auth.signOut();
+    await registrarLoginRecusado(`FORNECEDOR ${cnpj}`, "acesso de fornecedor inativo");
+    return { erro: "CNPJ ou senha inválidos." };
+  }
+
+  // so o servidor escreve na tabela de acesso (nao ha policy de UPDATE)
+  try {
+    await supabaseAdmin()
+      .from("recebimento_fornecedor_acesso")
+      .update({ ultimo_acesso_em: new Date().toISOString() })
+      .eq("user_id", data.user.id);
+  } catch (erro) {
+    console.warn("[fornecedor] falha ao gravar ultimo acesso", erro);
+  }
+
+  await registrarAuditoria({ tipo: "ACESSO", acao: "LOGIN FORNECEDOR", registro: cnpj });
+
+  revalidatePath("/", "layout");
+  redirect(acesso.trocar_senha ? "/trocar-senha" : "/fornecedor");
+}
+
+/**
  * Resposta unica do "esqueci minha senha". Nunca diz se o login existe nem se
  * ha e-mail cadastrado: a tela seria, de graca, uma lista de usuarios validos.
  */
@@ -184,12 +274,84 @@ export async function pedirRedefinicaoSenha(
   return { ok: AVISO_REDEFINICAO };
 }
 
+const AVISO_REDEFINICAO_FORNECEDOR =
+  "Se este CNPJ tiver acesso com e-mail cadastrado, o link de redefinição chega em alguns minutos. " +
+  "Confira também a caixa de spam. Sem e-mail no cadastro, peça uma nova senha ao Recebimento da Impakto.";
+
+/**
+ * "Esqueci minha senha" do fornecedor: ele informa o CNPJ e o link vai para o
+ * e-mail de contato do cadastro - nunca para um endereco digitado na hora.
+ * Mesmo SMTP, mesmo template e mesma rota (/auth/confirmar) dos usuarios.
+ *
+ * Resposta unica, exista o CNPJ ou nao. O acesso criado antes de o e-mail
+ * virar login (ainda com o sintetico) e acertado aqui, na primeira vez.
+ */
+export async function pedirRedefinicaoSenhaFornecedor(
+  _estado: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const cnpj = somenteDigitos(String(formData.get("cnpj") ?? ""));
+  if (!cnpj) return { erro: "Informe o CNPJ." };
+  if (!documentoFornecedorValido(cnpj)) return { erro: "CNPJ inválido. Confira os números." };
+
+  const registro = `FORNECEDOR ${cnpj}`;
+  try {
+    const admin = supabaseAdmin();
+    const { data: acesso } = await admin
+      .from("recebimento_fornecedor_acesso")
+      .select("user_id, ativo, email_contato")
+      .eq("cnpj", cnpj)
+      .maybeSingle();
+
+    if (!acesso || !acesso.ativo) {
+      await registrarPedidoDeSenha(registro, acesso ? "acesso desativado: nada enviado" : "CNPJ sem acesso: nada enviado");
+      return { ok: AVISO_REDEFINICAO_FORNECEDOR };
+    }
+
+    if (acesso.email_contato) await sincronizarEmailDeLogin(acesso.user_id, cnpj, acesso.email_contato);
+    const email = await emailDeLoginPorCnpj(cnpj);
+
+    if (emailSintetico(email)) {
+      await registrarPedidoDeSenha(registro, "sem e-mail de contato no cadastro: nada enviado");
+      return { ok: AVISO_REDEFINICAO_FORNECEDOR };
+    }
+
+    const supabase = await supabaseServidor();
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${await urlBase()}/auth/confirmar`,
+    });
+    if (error) console.warn("[senha] falha ao enviar link ao fornecedor", error.message);
+
+    await registrarPedidoDeSenha(
+      registro,
+      error ? `falha no envio: ${error.message}` : "link enviado para o e-mail de contato",
+    );
+  } catch (erro) {
+    console.warn("[senha] pedido do fornecedor", erro);
+  }
+
+  return { ok: AVISO_REDEFINICAO_FORNECEDOR };
+}
+
 export async function sair(): Promise<void> {
   await registrarAuditoria({ tipo: "ACESSO", acao: "SAIDA DO SISTEMA" });
   const supabase = await supabaseServidor();
+
+  // o fornecedor volta para a aba dele no login
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { data: acesso } = user
+    ? await supabase
+        .from("recebimento_fornecedor_acesso")
+        .select("user_id")
+        .eq("user_id", user.id)
+        .maybeSingle()
+    : { data: null };
+
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
-  redirect("/login");
+  redirect(acesso ? "/login?tipo=fornecedor" : "/login");
 }
 
 /**
@@ -284,6 +446,21 @@ export async function trocarSenha(
   await supabase.from("profiles").update({ must_change_password: false }).eq("id", user.id);
 
   await registrarAuditoria({ tipo: "USUARIO", acao: "SENHA ALTERADA", registro: user.email });
+
+  // Fornecedor nao tem perfil: a marca de troca obrigatoria fica no acesso.
+  const { data: acesso } = await supabase
+    .from("recebimento_fornecedor_acesso")
+    .select("user_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (acesso) {
+    await supabaseAdmin()
+      .from("recebimento_fornecedor_acesso")
+      .update({ trocar_senha: false })
+      .eq("user_id", user.id);
+    revalidatePath("/", "layout");
+    redirect("/fornecedor");
+  }
 
   const { data: perfil } = await supabase
     .from("profiles")

@@ -2,8 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Portal corporativo IMPAKTO: login central, portal que mostra só os departamentos autorizados e o
-módulo **Portaria** completo (migração de um sistema desktop WinForms/SQLite). Next.js 15 (App
+Portal corporativo IMPAKTO: login central, portal que mostra só os departamentos autorizados, o
+módulo **Portaria** completo (migração de um sistema desktop WinForms/SQLite) e o módulo
+**Recebimento** (doca e portal do fornecedor), além do **Agendamento** (o painel administrativo
+do protótipo, sem o Kanban e sem usuários: visitantes, controle de portaria, relatórios,
+fornecedores e configurações). Next.js 15 (App
 Router) · React 19 · TypeScript strict · Tailwind 4 · Supabase (Auth, Postgres, RLS, Realtime,
 Storage) · Vercel (região `gru1`). Código, identificadores, commits e docs são em português.
 
@@ -30,7 +33,8 @@ npm run migrar:sqlite     # migração do SQLite legado; ensaio com rollback, --
 
 ### Autorização em três camadas
 1. **`src/middleware.ts`** — só renova a sessão e manda quem não tem usuário para `/login`. Rotas
-   públicas: `/login`, `/auth`, `/api/v1` (a API se autentica por chave, não por cookie).
+   públicas: `/login`, `/auth`, `/api/v1` (a API se autentica por chave, não por cookie) e
+   `/acompanhar` (acompanhamento da entrega pelo protocolo).
 2. **Guardas em `src/lib/auth/sessao.ts`** — `exigirSessao`, `exigirDepartamento(slug)` (devolve
    `ehAdmin`) e `exigirAdministradorPlataforma`. Chamadas no `layout.tsx` de cada módulo **e** de
    novo no início de cada Server Action.
@@ -38,8 +42,15 @@ npm run migrar:sqlite     # migração do SQLite legado; ensaio com rollback, --
 
 Modelo de permissão: `departments` + `user_departments.role` (`admin` = "nível 1", `operador` =
 "nível 2") + `profiles.is_platform_admin` (vê todos os módulos, administra usuários em
-`/admin/usuarios` — a única tela de cadastro de pessoas). O login curto (`JOAO`) vira e-mail com
-`NEXT_PUBLIC_DOMINIO_LOGIN`.
+`/admin/usuarios` — a única tela de cadastro de pessoas; fornecedores ficam na aba ao lado,
+`/admin/fornecedores`). O login curto (`JOAO`) vira e-mail com
+`NEXT_PUBLIC_DOMINIO_LOGIN`; o nome completo também entra, se for único.
+
+**Fornecedor** é outro tipo de sessão: usuário do Auth **sem** `profiles`, ligado por
+`recebimento_fornecedor_acesso`, que entra pela aba Fornecedor do login com o CNPJ (e-mail
+de contato do cadastro, ou sintético `<cnpj>@fornecedor.<dominio>` sem ele; o "esqueci minha
+senha" dele vai para esse e-mail). `exigirSessao` o devolve a `/fornecedor`; a área dele usa
+`exigirFornecedor` (`src/lib/auth/fornecedor.ts`). Ver `docs/DECISOES.md` §20.
 
 ### Clientes Supabase (`src/lib/supabase/`)
 - `supabaseServidor()` — Server Components, Route Handlers e Server Actions; anon key + cookies,
@@ -54,11 +65,15 @@ Modelo de permissão: `departments` + `user_departments.role` (`admin` = "nível
   e devolve `Resultado<T>` (`{ ok, erro?, conflito?, dados? }`). `conflito` sinaliza que a tela
   deve pedir confirmação e chamar de novo.
 - Regras de negócio que tocam várias tabelas são **funções PL/pgSQL** (`portaria_registrar_entrada`,
-  `portaria_registrar_saida`, `portaria_grade`, mercadorias, agendamento) chamadas via `rpc`:
+  `portaria_registrar_saida`, `portaria_grade`, mercadorias, agendamento, `recebimento_*`) chamadas via `rpc`:
   atomicidade, auditoria garantida e a regra de "hoje" avaliada no fuso da portaria.
 - `src/app/*/page.tsx` é fino: carrega dados e entrega a uma `Tela*` em `src/components/<modulo>/`.
-- Atualização ao vivo: `postgres_changes` em `portaria_acesso`/`portaria_mercadoria`, com
-  `setInterval` de 120 s só como rede de segurança.
+- Atualização ao vivo: `postgres_changes` em `portaria_acesso`/`portaria_mercadoria`/
+  `recebimento_agendamento`, com `setInterval` de 120 s só como rede de segurança.
+- Recebimento: as tabelas `recebimento_agendamento`/`recebimento_evento` não têm policy de escrita;
+  criar, mover, cancelar e expirar passam só por `recebimento_criar`/`_mover`/`_cancelar`/`_expirar`
+  (vaga na doca com trava por data, transição por perfil, trilha). O check-in (Agendado → Pátio)
+  exige o setor Portaria além do Recebimento; o módulo Portaria em si não tem tela de recebimento.
 
 ### Banco (`supabase/`)
 - `migrations/*.sql` é a fonte, numeradas em sequência (`AAAAMMDD00NNNN_nome.sql`). Uma migration
