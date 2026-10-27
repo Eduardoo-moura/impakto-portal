@@ -28,11 +28,12 @@
 --   23) 20261023002300_agendamento_painel.sql
 --   24) 20261023002400_visita_entrada_movimento.sql
 --   25) 20261023002500_excluir_visita.sql
+--   26) 20261027002600_excluir_acesso_cancela_visita.sql
 -- ############################################################################
 
 
 
--- ==================== ARQUIVO 1/25: 20260902000100_core.sql ====================
+-- ==================== ARQUIVO 1/26: 20260902000100_core.sql ====================
 
 -- ============================================================================
 -- 0001 - NUCLEO: departamentos, perfis, vinculo usuario x departamento
@@ -246,7 +247,7 @@ create policy user_departments_admin on public.user_departments
     using (public.is_platform_admin()) with check (public.is_platform_admin());
 
 
--- ==================== ARQUIVO 2/25: 20260902000200_portaria_schema.sql ====================
+-- ==================== ARQUIVO 2/26: 20260902000200_portaria_schema.sql ====================
 
 -- ============================================================================
 -- 0002 - MODULO PORTARIA (esquema)
@@ -471,7 +472,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 3/25: 20260902000300_portaria_functions.sql ====================
+-- ==================== ARQUIVO 3/26: 20260902000300_portaria_functions.sql ====================
 
 -- ============================================================================
 -- 0003 - MODULO PORTARIA (regras de negocio no banco)
@@ -1074,7 +1075,7 @@ returns jsonb language sql stable as $fn$
 $fn$;
 
 
--- ==================== ARQUIVO 4/25: 20260902000400_portaria_rls.sql ====================
+-- ==================== ARQUIVO 4/26: 20260902000400_portaria_rls.sql ====================
 
 -- ============================================================================
 -- 0004 - MODULO PORTARIA (RLS e privilegios)
@@ -1183,7 +1184,7 @@ revoke all on public.portaria_pessoa   from anon;
 revoke all on public.portaria_mercadoria from anon;
 
 
--- ==================== ARQUIVO 5/25: 20260902000500_seed.sql ====================
+-- ==================== ARQUIVO 5/26: 20260902000500_seed.sql ====================
 
 -- ============================================================================
 -- 0005 - SEED: departamentos e tipos de veiculo
@@ -1236,7 +1237,7 @@ select v.alias, t.id
 on conflict (alias) do nothing;
 
 
--- ==================== ARQUIVO 6/25: 20260902000600_api_chaves.sql ====================
+-- ==================== ARQUIVO 6/26: 20260902000600_api_chaves.sql ====================
 
 -- ============================================================================
 -- 0006 - CHAVES DE API
@@ -1378,7 +1379,7 @@ $fn$;
 revoke execute on function public.api_chave_autenticar(text, text, int) from anon, authenticated;
 
 
--- ==================== ARQUIVO 7/25: 20260903000700_agendamento.sql ====================
+-- ==================== ARQUIVO 7/26: 20260903000700_agendamento.sql ====================
 
 -- ============================================================================
 -- 0007 - AGENDAMENTO DE VISITAS
@@ -1649,7 +1650,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 8/25: 20260903000800_mercadoria_fotos.sql ====================
+-- ==================== ARQUIVO 8/26: 20260903000800_mercadoria_fotos.sql ====================
 
 -- ============================================================================
 -- 0008 - FOTO DA MERCADORIA
@@ -1748,7 +1749,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 9/25: 20260903000900_foto_remocao.sql ====================
+-- ==================== ARQUIVO 9/26: 20260903000900_foto_remocao.sql ====================
 
 -- ============================================================================
 -- 0009 - REMOVER FOTO: de nivel 1 para qualquer porteiro, sempre auditado
@@ -1775,7 +1776,7 @@ create policy "portaria fotos exclusao" on storage.objects
     using (bucket_id = 'portaria-fotos' and public.has_department('portaria'));
 
 
--- ==================== ARQUIVO 10/25: 20260903001000_corrige_gatilho_agendamento.sql ====================
+-- ==================== ARQUIVO 10/26: 20260903001000_corrige_gatilho_agendamento.sql ====================
 
 -- ============================================================================
 -- 0010 - CORRIGE O GATILHO DE atualizado_em DA AGENDA
@@ -1809,7 +1810,7 @@ create trigger trg_agendamento_atualizado
     for each row execute function public.touch_atualizado_em();
 
 
--- ==================== ARQUIVO 11/25: 20260904001100_agendamento_entrada_direta.sql ====================
+-- ==================== ARQUIVO 11/26: 20260904001100_agendamento_entrada_direta.sql ====================
 
 -- ============================================================================
 -- 0011 - ENTRADA DIRETA A PARTIR DA AGENDA
@@ -1896,7 +1897,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 12/25: 20260904001200_saida_com_horario.sql ====================
+-- ==================== ARQUIVO 12/26: 20260904001200_saida_com_horario.sql ====================
 
 -- ============================================================================
 -- 0012 - SAIDA COM HORARIO INFORMADO
@@ -2009,7 +2010,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 13/25: 20260914001300_motorista_foto.sql ====================
+-- ==================== ARQUIVO 13/26: 20260914001300_motorista_foto.sql ====================
 
 -- ============================================================================
 -- 0013 - FOTO DO MOTORISTA
@@ -2175,7 +2176,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 14/25: 20260915001400_sugestoes.sql ====================
+-- ==================== ARQUIVO 14/26: 20260915001400_sugestoes.sql ====================
 
 -- ============================================================================
 -- 0014 - SUGESTOES DO PESSOAL
@@ -2294,7 +2295,7 @@ grant insert (modulo, pagina, texto) on public.sugestao to authenticated;
 grant update (situacao, resposta) on public.sugestao to authenticated;
 
 
--- ==================== ARQUIVO 15/25: 20260915001500_sugestao_exclusao.sql ====================
+-- ==================== ARQUIVO 15/26: 20260915001500_sugestao_exclusao.sql ====================
 
 -- ============================================================================
 -- 0015 - EXCLUIR SUGESTAO
@@ -2321,7 +2322,7 @@ create policy sugestao_delete on public.sugestao
 grant delete on public.sugestao to authenticated;
 
 
--- ==================== ARQUIVO 16/25: 20260916001600_resumo_dentro_hoje.sql ====================
+-- ==================== ARQUIVO 16/26: 20260916001600_resumo_dentro_hoje.sql ====================
 
 -- ============================================================================
 -- 0016 - "DENTRO AGORA" PASSA A CONTAR SO O DIA DE HOJE
@@ -2355,7 +2356,7 @@ returns jsonb language sql stable as $fn$
 $fn$;
 
 
--- ==================== ARQUIVO 17/25: 20260916001700_excluir_acesso.sql ====================
+-- ==================== ARQUIVO 17/26: 20260916001700_excluir_acesso.sql ====================
 
 -- ============================================================================
 -- 0017 - EXCLUIR REGISTRO DE MOVIMENTO (SO ADMINISTRADOR)
@@ -2436,7 +2437,7 @@ revoke execute on function public.portaria_excluir_acesso(bigint, text) from pub
 grant execute on function public.portaria_excluir_acesso(bigint, text) to authenticated;
 
 
--- ==================== ARQUIVO 18/25: 20260916001800_mercadoria_recebido_por.sql ====================
+-- ==================== ARQUIVO 18/26: 20260916001800_mercadoria_recebido_por.sql ====================
 
 -- ============================================================================
 -- 0018 - MERCADORIA: "RECEBIDO POR" DIGITADO PELO PORTEIRO
@@ -2492,7 +2493,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 19/25: 20260916001900_rls_desempenho.sql ====================
+-- ==================== ARQUIVO 19/26: 20260916001900_rls_desempenho.sql ====================
 
 -- ============================================================================
 -- 0019 - RLS: AVALIAR A PERMISSAO UMA VEZ POR CONSULTA, NAO UMA VEZ POR LINHA
@@ -2579,7 +2580,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 20/25: 20261002002000_retirar_foto_motorista.sql ====================
+-- ==================== ARQUIVO 20/26: 20261002002000_retirar_foto_motorista.sql ====================
 
 -- ============================================================================
 -- 0020 - RETIRAR A FOTO DO CADASTRO DO MOTORISTA
@@ -2689,7 +2690,7 @@ revoke execute on function public.portaria_pessoa_foto_retirar(bigint) from publ
 grant execute on function public.portaria_pessoa_foto_retirar(bigint) to authenticated;
 
 
--- ==================== ARQUIVO 21/25: 20261023002100_recebimento.sql ====================
+-- ==================== ARQUIVO 21/26: 20261023002100_recebimento.sql ====================
 
 -- ============================================================================
 -- 0021 - RECEBIMENTO DE MERCADORIAS (modulo Recebimento)
@@ -3775,7 +3776,7 @@ insert into public.departments (slug, name, description, icone, ordem, active) v
 on conflict (slug) do nothing;
 
 
--- ==================== ARQUIVO 22/25: 20261023002200_agendamento_entrega.sql ====================
+-- ==================== ARQUIVO 22/26: 20261023002200_agendamento_entrega.sql ====================
 
 -- ============================================================================
 -- 0022 - AGENDAMENTO TAMBEM AGENDA ENTREGA
@@ -4071,7 +4072,7 @@ create policy recebimento_agendamento_select on public.recebimento_agendamento
     );
 
 
--- ==================== ARQUIVO 23/25: 20261023002300_agendamento_painel.sql ====================
+-- ==================== ARQUIVO 23/26: 20261023002300_agendamento_painel.sql ====================
 
 -- ============================================================================
 -- 0023 - MODULO AGENDAMENTO = PAINEL ADMINISTRATIVO DO PROTOTIPO
@@ -4714,7 +4715,7 @@ grant execute on function public.agendamento_visita_entrada(bigint, text, text, 
 grant execute on function public.agendamento_visita_saida(bigint, boolean) to authenticated;
 
 
--- ==================== ARQUIVO 24/25: 20261023002400_visita_entrada_movimento.sql ====================
+-- ==================== ARQUIVO 24/26: 20261023002400_visita_entrada_movimento.sql ====================
 
 -- ============================================================================
 -- 0024 - CONFIRMAR A ENTRADA DA VISITA JA LANCA NO MOVIMENTO
@@ -4866,7 +4867,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 25/25: 20261023002500_excluir_visita.sql ====================
+-- ==================== ARQUIVO 25/26: 20261023002500_excluir_visita.sql ====================
 
 -- ============================================================================
 -- 0025 - EXCLUIR A VISITA NA AGENDA EXCLUI A ENTRADA NO MOVIMENTO
@@ -4976,3 +4977,105 @@ $fn$;
 
 revoke execute on function public.agendamento_excluir_visita(bigint, text) from public, anon;
 grant execute on function public.agendamento_excluir_visita(bigint, text) to authenticated;
+
+
+
+-- ==================== ARQUIVO 26/26: 20261027002600_excluir_acesso_cancela_visita.sql ====================
+
+-- ============================================================================
+-- 0026 - EXCLUIR A ENTRADA NO MOVIMENTO EXCLUI A VISITA NA AGENDA
+--
+-- O caminho inverso da 0025. Pedido: excluir no Movimento da portaria a
+-- entrada que veio do agendamento tem de tirar a visita da agenda tambem.
+-- Antes a 0017 so soltava o vinculo e a visita ficava CHEGOU, sem acesso -
+-- aparecendo no calendario, no Controle de portaria e no sino como se a
+-- pessoa tivesse entrado.
+--
+-- A visita nao e apagada: vira CANCELADO com o motivo da exclusao, como no
+-- "excluir" da agenda (0025), e some das listas. Cada visita cancelada grava
+-- VISITA EXCLUIDA na auditoria, ao lado do ACESSO EXCLUIDO de sempre.
+--
+-- O resto e a 0017 sem mudanca: so o administrador da portaria, motivo
+-- obrigatorio, registro inteiro na auditoria antes do DELETE.
+-- ============================================================================
+
+create or replace function public.portaria_excluir_acesso(
+    p_acesso_id bigint,
+    p_motivo    text
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+declare
+    v        public.portaria_acesso%rowtype;
+    vis      record;
+    v_ajud   jsonb;
+    v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
+    v_login  text;
+begin
+    if not public.is_department_admin('portaria') then
+        raise exception 'Somente o administrador pode excluir registros de movimento'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    if v_motivo is null then
+        raise exception 'Informe o motivo da exclusao'
+            using errcode = 'check_violation';
+    end if;
+
+    select * into v from public.portaria_acesso where id = p_acesso_id for update;
+    if not found then
+        raise exception 'Registro de acesso % nao encontrado', p_acesso_id
+            using errcode = 'no_data_found';
+    end if;
+
+    select coalesce(jsonb_agg(to_jsonb(ac) order by ac.ordem), '[]'::jsonb)
+      into v_ajud
+      from public.portaria_acesso_acompanhante ac
+     where ac.acesso_id = p_acesso_id;
+
+    select p.login into v_login from public.profiles p where p.id = auth.uid();
+
+    -- a visita que lancou esta entrada sai da agenda junto
+    for vis in
+        update public.agendamento
+           set situacao            = 'CANCELADO',
+               cancelado_em        = now(),
+               cancelado_por_login = v_login,
+               motivo_cancelamento = upper(v_motivo),
+               acesso_id           = null
+         where acesso_id = p_acesso_id
+           and situacao <> 'CANCELADO'
+        returning id, visitante_nome, empresa
+    loop
+        perform public.portaria_log(
+            'ACESSO', 'VISITA EXCLUIDA', vis.visitante_nome,
+            coalesce(vis.empresa, '') || ' | motivo: ' || v_motivo
+                || ' | pelo Movimento (acesso ' || p_acesso_id || ')',
+            jsonb_build_object('agendamento_id', vis.id, 'acesso_id', p_acesso_id));
+    end loop;
+
+    -- cancelada ja ha mais tempo e ainda apontando para o acesso: so o vinculo
+    update public.agendamento set acesso_id = null where acesso_id = p_acesso_id;
+
+    delete from public.portaria_acesso where id = p_acesso_id;
+
+    perform public.portaria_log(
+        'VEICULO',
+        'ACESSO EXCLUIDO',
+        coalesce(nullif(v.placa_snapshot, ''), '(sem placa)'),
+        v.nome_snapshot
+            || ' | entrada: ' || coalesce(to_char(v.entrada_em, 'DD/MM/YYYY HH24:MI'), '-')
+            || ' | motivo: ' || v_motivo,
+        jsonb_build_object(
+            'acesso_id',     p_acesso_id,
+            'motivo',        v_motivo,
+            'acesso',        to_jsonb(v),
+            'acompanhantes', v_ajud)
+    );
+end;
+$fn$;
+
+revoke execute on function public.portaria_excluir_acesso(bigint, text) from public, anon;
+grant execute on function public.portaria_excluir_acesso(bigint, text) to authenticated;

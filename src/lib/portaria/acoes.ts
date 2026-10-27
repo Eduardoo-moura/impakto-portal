@@ -184,6 +184,9 @@ export async function excluirAcesso(acessoId: number, motivo: string): Promise<R
 
   revalidatePath("/portaria");
   revalidatePath("/portaria/relatorios");
+  // a visita agendada que lancou a entrada e cancelada junto (0026)
+  revalidatePath("/portaria/agendamento");
+  revalidatePath("/agendamento", "layout");
   return { ok: true };
 }
 

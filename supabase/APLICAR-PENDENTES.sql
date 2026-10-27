@@ -1,8 +1,8 @@
 -- ############################################################################
 -- SEM PENDENCIAS.
 --
--- Todas as migracoes ate a 0025 estao aplicadas no banco de producao
--- (conferido em 23/10/2026).
+-- Todas as migracoes ate a 0026 estao aplicadas no banco de producao
+-- (conferido em 27/10/2026).
 --
 -- COMO USAR ESTE ARQUIVO
 --

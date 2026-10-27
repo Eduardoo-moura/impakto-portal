@@ -217,15 +217,21 @@ export function DetalheAcesso({
      * reajustava antes de o clique terminar, o alvo saia de baixo do cursor e o
      * clique se perdia - marcar "ocultar saidas" com o painel aberto nao
      * funcionava. No `click` o controle ja fez o que tinha de fazer.
+     *
+     * Por isso mesmo o alvo pode ja ter saido do DOM: "Excluir registro" e
+     * "Informar outro horario" se trocam pelo formulario no proprio clique, e
+     * o React renderiza antes deste ouvinte. Com `contains` o alvo solto
+     * parecia "fora" e o painel fechava - o Excluir nunca abria. O
+     * composedPath e o caminho do momento do clique, com o elemento ainda la.
      */
     const aoClicar = (e: MouseEvent) => {
       if (fotoAmpliada.current) return;
-      const alvo = e.target as HTMLElement | null;
-      if (painel.current?.contains(alvo as Node)) return;
+      const caminho = e.composedPath();
+      if (painel.current && caminho.includes(painel.current)) return;
       // Clique numa grade que abre detalhe nao fecha: o proprio clique ja troca
       // o registro exibido. Fechar aqui faria a tela reajustar no meio do
       // caminho e o clique nunca chegaria na linha.
-      if (alvo?.closest?.("[data-abre-detalhe]")) return;
+      if (caminho.some((n) => n instanceof Element && n.hasAttribute("data-abre-detalhe"))) return;
       fechar.current();
     };
 
@@ -454,7 +460,8 @@ export function DetalheAcesso({
             {excluindo ? (
               <div className="flex flex-col gap-2">
                 <Aviso tom="erro">
-                  Excluir apaga o registro da grade e dos relatorios. E definitivo e fica
+                  Excluir apaga o registro da grade e dos relatorios. Se a entrada veio de
+                  uma visita agendada, a visita sai da agenda tambem. E definitivo e fica
                   registrado na auditoria como ACESSO EXCLUIDO.
                 </Aviso>
                 <Campo
