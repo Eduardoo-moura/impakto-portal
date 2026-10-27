@@ -9,6 +9,7 @@ import type { RecebimentoAgendamentoRow } from "@/lib/tipos/database";
 import { Botao } from "@/components/ui/Botao";
 import { Campo, Seletor } from "@/components/ui/Campo";
 import { Cartao } from "@/components/ui/Cartao";
+import { ImpressaoPaisagem } from "@/components/ui/ImpressaoPaisagem";
 
 const ROTULO_TIPO: Record<TipoRelatorio, string> = {
   ENTRADAS: "Entradas (recebimentos concluídos)",
@@ -92,7 +93,8 @@ export function TelaRelatorioRecebimento({
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-4">
+    <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-4 print:p-0">
+      <ImpressaoPaisagem />
       <Cartao titulo="Relatório de recebimento" className="sem-impressao">
         <form
           className="flex flex-wrap items-end gap-3"
@@ -151,7 +153,7 @@ export function TelaRelatorioRecebimento({
 
       {vazio ? null : (
         <div className="overflow-auto rounded-lg border border-borda bg-superficie">
-          <table className="w-full border-collapse text-sm">
+          <table className="w-full border-collapse text-sm print:text-[10px]">
             <thead className="bg-superficie-3 text-[11px] uppercase tracking-wider text-texto-2">
               <tr>
                 {CABECALHO.map((c) => (

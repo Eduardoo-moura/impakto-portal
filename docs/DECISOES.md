@@ -368,9 +368,13 @@ Migration `0021`, código em `src/lib/recebimento/` e `src/components/recebiment
   tokens do projeto: o amarelo é o `destaque` das abas e o azul-escuro é o `marca-900`.
 - **Módulo Agendamento = painel administrativo do protótipo** (`admin/dashboard.html`), "com todos
   os acessos", **no layout padrão do portal**: barra superior com abas em pílula, sem o menu lateral
-  do protótipo. Abas Visitantes · Controle de portaria · Relatórios (entradas, manuais ou todos,
-  numa aba só) · Fornecedores · Configurações. Saíram a pedido o Kanban da doca ("Recebimento" no
-  protótipo), que fica só no módulo Recebimento, e Usuários, que fica só em `/admin/usuarios`.
+  do protótipo. Abas Visitantes · Controle de portaria · Relatórios · Fornecedores ·
+  Configurações. Saíram a pedido o Kanban da doca ("Recebimento" no protótipo), que fica só no
+  módulo Recebimento, e Usuários, que fica só em `/admin/usuarios`.
+- **Relatórios do Agendamento são de visitas** (27/10): todas, com entrada, não compareceram e
+  canceladas, pela data prevista, com CSV e impressão. No começo a aba repetia o relatório de
+  entregas do protótipo (entradas, manuais ou todos), mas sem o Kanban nada chegava a "concluído"
+  e ele só aparecia vazio. As entregas seguem no relatório do módulo Recebimento.
 - **Setor Agendamento vale o setor Recebimento** (0023): `recebimento_operador()` e
   `recebimento_admin()` contam os dois setores, e as funções/policies da 0021/0022 foram reescritas
   com eles. Nível 1 do Agendamento = administrador (Fornecedores e Configurações); nível 2 = equipe.
@@ -394,11 +398,33 @@ Migration `0021`, código em `src/lib/recebimento/` e `src/components/recebiment
   Portaria (registro inteiro na auditoria). Visita que não entrou: quem agendou ou o nível 1.
   Visita que entrou: só o nível 1 do Agendamento ou da Portaria, e com motivo — é exclusão de
   registro de movimento.
+- **E o inverso: excluir a entrada no Movimento cancela a visita na agenda** (0026, reescreve
+  `portaria_excluir_acesso`). Antes a visita só perdia o vínculo e ficava "chegou" sem acesso,
+  aparecendo como se a pessoa tivesse entrado. Agora ela fica cancelada com o motivo da exclusão
+  e grava VISITA EXCLUIDA na auditoria. A permissão não muda: nível 1 da Portaria, com motivo.
 
 Fica em aberto: limite de tentativas no acompanhamento público (o protocolo é adivinhável e
 expõe o nome do fornecedor), critério de filtro do rel061 (D-30), número do WhatsApp (D-29) e a
 migração dos dados do `localStorage` do protótipo (§16 da especificação), que depende dos arquivos
 exportados de cada máquina.
+
+## 21. Sino do Agendamento: aviso de entrada do visitante
+
+Quando a portaria dá entrada numa visita (pela agenda da Portaria, pelo Movimento ou pelo Controle
+de portaria do Agendamento), o sino na barra do Agendamento acende e, se a pessoa permitiu, sobe
+uma notificação do sistema (o aviso do canto da tela no Windows).
+
+- **Quem recebe:** quem agendou a visita e o anfitrião, não o setor inteiro. Avisar todo mundo de
+  toda visita vira ruído e ensina a ignorar o sino. O aviso sai mesmo quando quem agendou deu a
+  entrada com o próprio usuário: a pessoa quer saber de toda chegada das suas visitas.
+- **O que conta como entrada:** situação `CHEGOU` com `recebido_por_login` preenchido, que só as
+  funções de entrada da portaria gravam. Mudar o status à mão não dispara aviso.
+- **Sem tabela de notificações:** o sino lista as entradas dos últimos 7 dias direto de
+  `agendamento`, e o "lido" fica no `localStorage` de cada navegador. É conforto, não registro: a
+  entrada em si está no Movimento.
+- **Só com o portal aberto:** a notificação do Windows usa a Notification API do navegador, então
+  exige uma aba do Agendamento aberta (pode estar em segundo plano). Aviso com o navegador fechado
+  pediria Web Push (service worker + chaves VAPID), que fica para depois se fizer falta.
 
 ## Lacunas que precisam de decisão do usuário
 

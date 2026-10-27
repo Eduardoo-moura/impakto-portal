@@ -1,6 +1,7 @@
 // Leituras do modulo Agendamento. Somente servidor.
 import { supabaseServidor } from "@/lib/supabase/server";
 import { FUSO_PORTARIA } from "@/lib/portaria/constantes";
+import { fimExclusivo, inicioDoDia } from "@/lib/portaria/datas";
 
 export type SituacaoAgendamento = "AGENDADO" | "CHEGOU" | "CANCELADO" | "NAO_COMPARECEU";
 
@@ -122,6 +123,93 @@ async function saidasNoMovimento(ids: Array<number | null>): Promise<Map<number,
     .in("id", validos)
     .not("saida_em", "is", null);
   return new Map((data ?? []).map((a) => [a.id, a.saida_em as string]));
+}
+
+export type TipoRelatorioVisitas = "TODAS" | "ENTRADAS" | "NAO_COMPARECEU" | "CANCELADAS";
+
+export interface LinhaRelatorioVisita extends VisitaPainel {
+  visitante_telefone: string | null;
+  recebido_por_login: string | null;
+  criado_por_login: string | null;
+  motivo_cancelamento: string | null;
+  cancelado_por_login: string | null;
+}
+
+/**
+ * Relatorio de visitas do Agendamento, pela data prevista da visita - o mesmo
+ * recorte do Controle de portaria. "Nao compareceu" inclui a visita que ficou
+ * AGENDADO com o horario ja passado: ninguem marca no-show a mao.
+ */
+export async function obterRelatorioVisitas({
+  de,
+  ate,
+  tipo,
+}: {
+  de: string;
+  ate: string;
+  tipo: TipoRelatorioVisitas;
+}): Promise<LinhaRelatorioVisita[]> {
+  const supabase = await supabaseServidor();
+  let q = supabase
+    .from("agendamento")
+    .select(
+      "id, visitante_nome, visitante_documento, visitante_telefone, empresa, placa, veiculo, cor, previsto_em, motivo, observacao, situacao, chegada_em, saida_em, acesso_id, anfitriao_nome, criado_por, criado_por_login, recebido_por_login, motivo_cancelamento, cancelado_por_login, department_id",
+    )
+    .gte("previsto_em", inicioDoDia(de))
+    .lt("previsto_em", fimExclusivo(ate))
+    .order("previsto_em")
+    .limit(2000);
+  if (tipo === "ENTRADAS") q = q.eq("situacao", "CHEGOU");
+  if (tipo === "CANCELADAS") q = q.eq("situacao", "CANCELADO");
+  if (tipo === "NAO_COMPARECEU") {
+    q = q.or(`situacao.eq.NAO_COMPARECEU,and(situacao.eq.AGENDADO,previsto_em.lt.${new Date().toISOString()})`);
+  }
+
+  const [{ data, error }, { data: setores }] = await Promise.all([
+    q,
+    supabase.from("departments").select("id, name"),
+  ]);
+  if (error) {
+    console.error("[agendamento] relatorio", error);
+    return [];
+  }
+  const nomes = new Map((setores ?? []).map((d) => [d.id, d.name]));
+  const saidas = await saidasNoMovimento((data ?? []).map((v) => v.acesso_id));
+  return (data ?? []).map(({ department_id, ...v }) => ({
+    ...v,
+    saida_em: v.saida_em ?? (v.acesso_id ? (saidas.get(v.acesso_id) ?? null) : null),
+    setor: department_id ? (nomes.get(department_id) ?? null) : null,
+  })) as LinhaRelatorioVisita[];
+}
+
+/** Entrada de visitante dada pela portaria, para o sino do Agendamento. */
+export interface EntradaVisita {
+  id: number;
+  visitante_nome: string;
+  empresa: string | null;
+  chegada_em: string;
+  recebido_por_login: string | null;
+}
+
+/**
+ * Entradas dos ultimos 7 dias nas visitas que a pessoa agendou ou recebe. So a
+ * entrada da portaria preenche recebido_por_login - mudar o status a mao nao
+ * conta como chegada. Avisa mesmo quando foi a propria pessoa que deu a
+ * entrada: quem agendou quer o aviso de toda chegada das suas visitas.
+ */
+export async function obterEntradasParaAvisar(userId: string): Promise<EntradaVisita[]> {
+  const supabase = await supabaseServidor();
+  const desde = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { data } = await supabase
+    .from("agendamento")
+    .select("id, visitante_nome, empresa, chegada_em, recebido_por_login")
+    .or(`criado_por.eq.${userId},anfitriao_id.eq.${userId}`)
+    .eq("situacao", "CHEGOU")
+    .not("recebido_por_login", "is", null)
+    .gte("chegada_em", desde)
+    .order("chegada_em", { ascending: false })
+    .limit(20);
+  return (data ?? []) as EntradaVisita[];
 }
 
 /**

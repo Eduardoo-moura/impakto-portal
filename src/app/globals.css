@@ -2,8 +2,15 @@
 
 /* Modo escuro por classe no <html>, escolhido pelo usuario e guardado no
    navegador. Nao usamos prefers-color-scheme sozinho: o porteiro do turno da
-   noite quer decidir, e a guarita tem iluminacao propria. */
-@custom-variant dark (&:where(.dark, .dark *));
+   noite quer decidir, e a guarita tem iluminacao propria.
+   So na tela: impresso e papel branco, qualquer que seja o tema escolhido. */
+@custom-variant dark {
+  @media screen {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 
 /* ---------------------------------------------------------------------------
    Tokens semanticos. As cores nao aparecem soltas nos componentes: tudo passa
@@ -96,65 +103,68 @@
 
 /* ---------------------------------------------------------------------------
    Tema escuro. So troca valores - nenhum componente precisa saber que existe.
+   Dentro de `screen`: na impressao os tokens voltam aos valores claros.
    --------------------------------------------------------------------------- */
-.dark {
-  --color-fundo: #0f1420;
-  --color-superficie: #151d28;
-  --color-superficie-2: #1b2530;
-  --color-superficie-3: #22303f;
-  --color-superficie-4: #2d3c4e;
+@media screen {
+  .dark {
+    --color-fundo: #0f1420;
+    --color-superficie: #151d28;
+    --color-superficie-2: #1b2530;
+    --color-superficie-3: #22303f;
+    --color-superficie-4: #2d3c4e;
 
-  --color-borda: #26323f;
-  --color-borda-forte: #3a4a5d;
+    --color-borda: #26323f;
+    --color-borda-forte: #3a4a5d;
 
-  --color-texto: #e6edf5;
-  --color-texto-2: #c2cddb;
-  --color-texto-suave: #94a5b8;
-  --color-texto-fraco: #6d7f93;
+    --color-texto: #e6edf5;
+    --color-texto-2: #c2cddb;
+    --color-texto-suave: #94a5b8;
+    --color-texto-fraco: #6d7f93;
 
-  --color-marca-500: #4d7fe0;
-  --color-marca-600: #3467d1;
-  --color-marca-700: #142a5e;
-  --color-marca-900: #0a1636;
+    --color-marca-500: #4d7fe0;
+    --color-marca-600: #3467d1;
+    --color-marca-700: #142a5e;
+    --color-marca-900: #0a1636;
 
-  --color-marca-amarelo: #d8c33f;
+    --color-marca-amarelo: #d8c33f;
 
-  --color-marca-tenue: #17233a;
-  --color-marca-tenue-2: #24385c;
-  --color-marca-contraste: #b8d0ff;
-  --color-marca-link: #7fa9f7;
+    --color-marca-tenue: #17233a;
+    --color-marca-tenue-2: #24385c;
+    --color-marca-contraste: #b8d0ff;
+    --color-marca-link: #7fa9f7;
 
-  --color-erro-tenue: #2e1416;
-  --color-erro-borda: #7f2a2a;
-  --color-erro-texto: #fca5a5;
+    --color-erro-tenue: #2e1416;
+    --color-erro-borda: #7f2a2a;
+    --color-erro-texto: #fca5a5;
 
-  --color-ok-tenue: #0e2a20;
-  --color-ok-borda: #1f6b4e;
-  --color-ok-texto: #6ee7b7;
+    --color-ok-tenue: #0e2a20;
+    --color-ok-borda: #1f6b4e;
+    --color-ok-texto: #6ee7b7;
 
-  --color-atencao-tenue: #2d2209;
-  --color-atencao-borda: #7a5b13;
-  --color-atencao-texto: #fbd77a;
+    --color-atencao-tenue: #2d2209;
+    --color-atencao-borda: #7a5b13;
+    --color-atencao-texto: #fbd77a;
 
-  --color-barra: #151c2a;
-  --color-trilho: #0f1420;
-  --color-pilula-texto: #b4bdcc;
-  --color-pilula-hover: #1f2838;
-  --color-contador: #3b7bf0;
-  --color-controle: #1f2838;
-  --color-controle-hover: #2a3548;
-  --color-resumo-mercadoria: #f2c230;
+    --color-barra: #151c2a;
+    --color-trilho: #0f1420;
+    --color-pilula-texto: #b4bdcc;
+    --color-pilula-hover: #1f2838;
+    --color-contador: #3b7bf0;
+    --color-controle: #1f2838;
+    --color-controle-hover: #2a3548;
+    --color-resumo-mercadoria: #f2c230;
 
-  /* No escuro as cores de operacao invertem fundo e texto: a linha continua
-     ambar/verde e legivel, sem virar um facho de luz no meio da grade. */
-  --color-invalido: #46191c;
-  --cor-pendencia-fundo: #3b2f0c;
-  --cor-pendencia-texto: #f5d67f;
-  --cor-pendencia-forte: #8a6a10;
-  --cor-entregue-fundo: #12351f;
-  --cor-entregue-texto: #86e0a3;
-  --cor-selecao-fundo: #2b5bbf;
-  --cor-selecao-texto: #ffffff;
+    /* No escuro as cores de operacao invertem fundo e texto: a linha continua
+       ambar/verde e legivel, sem virar um facho de luz no meio da grade. */
+    --color-invalido: #46191c;
+    --cor-pendencia-fundo: #3b2f0c;
+    --cor-pendencia-texto: #f5d67f;
+    --cor-pendencia-forte: #8a6a10;
+    --cor-entregue-fundo: #12351f;
+    --cor-entregue-texto: #86e0a3;
+    --cor-selecao-fundo: #2b5bbf;
+    --cor-selecao-texto: #ffffff;
+  }
 }
 
 html,
@@ -166,8 +176,10 @@ html {
   color-scheme: light;
 }
 
-html.dark {
-  color-scheme: dark;
+@media screen {
+  html.dark {
+    color-scheme: dark;
+  }
 }
 
 body {
@@ -230,5 +242,14 @@ body {
   body {
     background: #fff;
     color: #000;
+  }
+  /* no papel nada rola: a tabela larga com rolagem saia cortada na direita */
+  .overflow-auto,
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+  /* o conteiner do layout tem altura de tela cheia; no papel ela empurrava uma folha a mais */
+  .min-h-screen {
+    min-height: 0 !important;
   }
 }

@@ -36,6 +36,7 @@ export function BarraSuperior({
   hrefInicio = "/portal",
   /** O fornecedor externo nao manda sugestao: o canal e da equipe. */
   sugestoes = true,
+  extras,
 }: {
   titulo: string;
   usuario: string;
@@ -48,6 +49,8 @@ export function BarraSuperior({
   resumo?: React.ReactNode;
   hrefInicio?: string;
   sugestoes?: boolean;
+  /** Botoes do modulo antes do tema (o sino do Agendamento). */
+  extras?: React.ReactNode;
 }) {
   return (
     <>
@@ -80,6 +83,7 @@ export function BarraSuperior({
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
+            {extras}
             <BotaoTemaQuadrado />
             <ChipUsuario
               usuario={usuario}
