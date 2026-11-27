@@ -87,7 +87,8 @@ export function QrFoto({
     <Modal
       aberto={aberto}
       titulo={`Foto do pacote — ${destinatario}`}
-      largura="max-w-md"
+      // a foto precisa de espaco para a etiqueta ser conferida; o QR nao
+      largura={mostrarQr ? "max-w-md" : "max-w-2xl"}
       onFechar={onFechar}
       rodape={
         <Botao variante={temFoto ? "primario" : "secundario"} onClick={onFechar}>
@@ -148,7 +149,11 @@ export function QrFoto({
 
             <div className="w-full text-left">
               {/* remover e de qualquer porteiro, e vai para a auditoria */}
-              <GaleriaFotos mercadoriaId={mercadoriaId} permitirExcluir colunas="grid-cols-3" />
+              <GaleriaFotos
+                mercadoriaId={mercadoriaId}
+                permitirExcluir
+                colunas={recebidas === 1 ? "mx-auto w-full max-w-md grid-cols-1" : "grid-cols-2"}
+              />
             </div>
 
             <Botao variante="secundario" onClick={() => setQuerOutra(true)}>

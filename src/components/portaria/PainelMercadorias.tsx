@@ -17,7 +17,7 @@ export function PainelMercadorias({ pendentes }: { pendentes: MercadoriaRow[] })
       acoes={
         <Link
           href="/portaria/mercadorias"
-          className="rounded border border-borda-forte px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-texto-2 hover:bg-superficie-2"
+          className="rounded border border-borda-forte px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-texto-2 hover:bg-superficie-2 dark:text-[#ffffff]!"
         >
           Abrir mercadorias
         </Link>

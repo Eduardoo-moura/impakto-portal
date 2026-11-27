@@ -1,15 +1,22 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { LinhaRelatorioVisita, TipoRelatorioVisitas } from "@/lib/agendamento/dados";
-import { formatarData, formatarHora } from "@/lib/portaria/datas";
+import { formatarData, formatarDataHora, formatarHora, permanencia } from "@/lib/portaria/datas";
 import { formatarDocumento } from "@/lib/portaria/mascaras";
-import { dataCurta, montarCsv } from "@/lib/recebimento/regras";
+import { dataCurta } from "@/lib/recebimento/regras";
 import { Botao } from "@/components/ui/Botao";
 import { Campo, Seletor } from "@/components/ui/Campo";
 import { Cartao } from "@/components/ui/Cartao";
 import { ImpressaoPaisagem } from "@/components/ui/ImpressaoPaisagem";
+import {
+  baixarCsvRelatorio,
+  SeletorColunas,
+  TabelaRelatorio,
+  useColunasEscolhidas,
+  type ColunaRelatorio,
+} from "@/components/ui/SeletorColunas";
 
 const ROTULO_TIPO: Record<TipoRelatorioVisitas, string> = {
   TODAS: "Todas as visitas do período",
@@ -25,52 +32,86 @@ const ARQUIVO: Record<TipoRelatorioVisitas, string> = {
   CANCELADAS: "relatorio-visitas-canceladas",
 };
 
-const CABECALHO = [
-  "Data",
-  "Previsto",
-  "Visitante",
-  "Documento",
-  "Empresa",
-  "Responsável",
-  "Setor",
-  "Situação",
-  "Entrada",
-  "Saída",
-  "Recebido por",
-  "Placa",
-  "Agendado por",
-];
-
 /** No relatorio, AGENDADO com o horario passado ja e no-show: ninguem marca a mao. */
 function situacao(l: LinhaRelatorioVisita, agora: number): string {
-  if (l.situacao === "CANCELADO") {
-    return l.motivo_cancelamento ? `Cancelada (${l.motivo_cancelamento})` : "Cancelada";
-  }
+  if (l.situacao === "CANCELADO") return "Cancelada";
   if (l.situacao === "NAO_COMPARECEU") return "Não compareceu";
   if (l.saida_em) return "Visita encerrada";
   if (l.chegada_em) return "Dentro da empresa";
   return new Date(l.previsto_em).getTime() < agora ? "Não compareceu" : "Aguardando chegada";
 }
 
-function colunas(l: LinhaRelatorioVisita, agora: number): Array<string> {
+type Linha = LinhaRelatorioVisita;
+
+/**
+ * Tudo o que a visita registra. As marcadas como padrao sao as colunas que o
+ * relatorio tinha antes de ser personalizavel.
+ */
+function catalogo(agora: number): ColunaRelatorio<Linha>[] {
   return [
-    formatarData(l.previsto_em),
-    formatarHora(l.previsto_em),
-    l.visitante_nome,
-    l.visitante_documento ? formatarDocumento(l.visitante_documento) : "—",
-    l.empresa || "—",
-    l.anfitriao_nome || "—",
-    l.setor || "—",
-    situacao(l, agora),
-    formatarHora(l.chegada_em),
-    formatarHora(l.saida_em),
-    l.recebido_por_login || "—",
-    l.placa || "—",
-    l.criado_por_login || "—",
+    { id: "data", rotulo: "Data", grupo: "Visita", padrao: true, valor: (l) => formatarData(l.previsto_em) },
+    { id: "previsto", rotulo: "Previsto", grupo: "Visita", padrao: true, valor: (l) => formatarHora(l.previsto_em) },
+    { id: "situacao", rotulo: "Situação", grupo: "Visita", padrao: true, valor: (l) => situacao(l, agora) },
+    { id: "assunto", rotulo: "Assunto", grupo: "Visita", padrao: false, valor: (l) => l.motivo || "—" },
+    { id: "obs", rotulo: "Observação", grupo: "Visita", padrao: false, valor: (l) => l.observacao || "—" },
+    { id: "agendado_por", rotulo: "Agendado por", grupo: "Visita", padrao: true, valor: (l) => l.criado_por_login || "—" },
+    { id: "agendado_em", rotulo: "Agendado em", grupo: "Visita", padrao: false, valor: (l) => formatarDataHora(l.criado_em) },
+    { id: "visitante", rotulo: "Visitante", grupo: "Visitante", padrao: true, valor: (l) => l.visitante_nome },
+    {
+      id: "documento",
+      rotulo: "Documento",
+      grupo: "Visitante",
+      padrao: true,
+      valor: (l) => (l.visitante_documento ? formatarDocumento(l.visitante_documento) : "—"),
+    },
+    { id: "telefone", rotulo: "Telefone", grupo: "Visitante", padrao: false, valor: (l) => l.visitante_telefone || "—" },
+    { id: "empresa", rotulo: "Empresa", grupo: "Visitante", padrao: true, valor: (l) => l.empresa || "—" },
+    { id: "responsavel", rotulo: "Responsável", grupo: "Responsável", padrao: true, valor: (l) => l.anfitriao_nome || "—" },
+    { id: "setor", rotulo: "Setor", grupo: "Responsável", padrao: true, valor: (l) => l.setor || "—" },
+    { id: "entrada", rotulo: "Entrada", grupo: "Portaria", padrao: true, valor: (l) => formatarHora(l.chegada_em) },
+    { id: "saida", rotulo: "Saída", grupo: "Portaria", padrao: true, valor: (l) => formatarHora(l.saida_em) },
+    {
+      id: "permanencia",
+      rotulo: "Permanência",
+      grupo: "Portaria",
+      padrao: false,
+      valor: (l) => (l.chegada_em && l.saida_em ? permanencia(l.chegada_em, l.saida_em) : "—"),
+    },
+    { id: "recebido_por", rotulo: "Recebido por", grupo: "Portaria", padrao: true, valor: (l) => l.recebido_por_login || "—" },
+    { id: "placa", rotulo: "Placa", grupo: "Portaria", padrao: true, valor: (l) => l.placa || "—" },
+    { id: "veiculo", rotulo: "Veículo", grupo: "Portaria", padrao: false, valor: (l) => l.veiculo || "—" },
+    { id: "cor", rotulo: "Cor", grupo: "Portaria", padrao: false, valor: (l) => l.cor || "—" },
+    {
+      id: "motivo_cancelamento",
+      rotulo: "Motivo do cancelamento",
+      grupo: "Cancelamento",
+      padrao: true,
+      valor: (l) => l.motivo_cancelamento || "—",
+    },
+    {
+      id: "cancelado_em",
+      rotulo: "Cancelado em",
+      grupo: "Cancelamento",
+      padrao: false,
+      valor: (l) => formatarDataHora(l.cancelado_em),
+    },
+    {
+      id: "cancelado_por",
+      rotulo: "Cancelado por",
+      grupo: "Cancelamento",
+      padrao: false,
+      valor: (l) => l.cancelado_por_login || "—",
+    },
   ];
 }
 
-/** Relatorio de visitas do Agendamento: filtro por data prevista, CSV e impressao. */
+const COMPACTAS = ["data", "previsto", "documento", "entrada", "saida", "agendado_em", "cancelado_em"];
+
+/**
+ * Relatorio de visitas personalizado: tipo e periodo vao ao servidor; setor,
+ * busca e colunas sao aplicados aqui, e o CSV e a impressao saem exatamente
+ * como a tabela esta.
+ */
 export function TelaRelatorioVisitas({
   linhas,
   de,
@@ -84,20 +125,39 @@ export function TelaRelatorioVisitas({
 }) {
   const router = useRouter();
   const [filtro, setFiltro] = useState({ de, ate, tipo });
+  const [setor, setSetor] = useState("");
+  const [busca, setBusca] = useState("");
   const [agora] = useState(() => Date.now());
+  const colunasDisponiveis = useMemo(() => catalogo(agora), [agora]);
+  const escolha = useColunasEscolhidas(colunasDisponiveis, "impakto:agendamento-relatorio-colunas");
+
+  const setores = useMemo(
+    () => [...new Set(linhas.map((l) => l.setor).filter((s): s is string => Boolean(s)))].sort(),
+    [linhas],
+  );
+
+  const filtradas = useMemo(() => {
+    const termo = busca.trim().toUpperCase();
+    return linhas.filter(
+      (l) =>
+        (!setor || l.setor === setor) &&
+        (!termo ||
+          [l.visitante_nome, l.visitante_documento, l.empresa, l.anfitriao_nome, l.placa, l.motivo]
+            .some((v) => v?.toUpperCase().includes(termo))),
+    );
+  }, [linhas, setor, busca]);
+
+  const totais = useMemo(() => {
+    const conta = (s: string) => filtradas.filter((l) => situacao(l, agora) === s).length;
+    return {
+      entraram: filtradas.filter((l) => l.chegada_em).length,
+      faltaram: conta("Não compareceu"),
+      canceladas: conta("Cancelada"),
+    };
+  }, [filtradas, agora]);
 
   const periodo = de === ate ? dataCurta(de) : `${dataCurta(de)} a ${dataCurta(ate)}`;
-  const vazio = linhas.length === 0;
-
-  const baixarCsv = () => {
-    const csv = montarCsv(CABECALHO, linhas.map((l) => colunas(l, agora)));
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${ARQUIVO[tipo]}_${de}_a_${ate}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const vazio = filtradas.length === 0 || escolha.colunas.length === 0;
 
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-4 print:p-0">
@@ -139,8 +199,31 @@ export function TelaRelatorioVisitas({
             />
           </div>
           <Botao type="submit">Gerar</Botao>
-          <div className="ml-auto flex gap-2">
-            <Botao type="button" variante="secundario" disabled={vazio} onClick={baixarCsv}>
+          <div className="w-52">
+            <Seletor
+              rotulo="Setor"
+              value={setor}
+              onChange={(e) => setSetor(e.target.value)}
+              opcoes={[{ valor: "", rotulo: "Todos" }, ...setores.map((s) => ({ valor: s, rotulo: s }))]}
+            />
+          </div>
+          <div className="min-w-[16rem] flex-1">
+            <Campo
+              rotulo="Buscar no resultado"
+              placeholder="VISITANTE, DOCUMENTO, EMPRESA, RESPONSÁVEL, PLACA..."
+              value={busca}
+              onChange={(e) => setBusca(e.target.value.toUpperCase())}
+            />
+          </div>
+          <div className="flex gap-2">
+            <Botao
+              type="button"
+              variante="secundario"
+              disabled={vazio}
+              onClick={() =>
+                baixarCsvRelatorio(escolha.colunas, filtradas, `${ARQUIVO[tipo]}_${de}_a_${ate}.csv`)
+              }
+            >
               Exportar CSV
             </Botao>
             <Botao type="button" variante="secundario" disabled={vazio} onClick={() => window.print()}>
@@ -148,45 +231,33 @@ export function TelaRelatorioVisitas({
             </Botao>
           </div>
         </form>
+        <SeletorColunas catalogo={colunasDisponiveis} escolha={escolha} />
       </Cartao>
 
       <div>
         <h1 className="text-lg font-bold text-texto">{ROTULO_TIPO[tipo]}</h1>
         <p className="text-sm text-texto-2">
-          {linhas.length} {linhas.length === 1 ? "visita encontrada" : "visitas encontradas"} — período
-          (data prevista): {periodo}
+          Período (data prevista): {periodo}
+          {setor ? ` · Setor: ${setor}` : ""}
+          {busca.trim() ? ` · Busca: ${busca.trim()}` : ""}
+        </p>
+        <p className="text-sm text-texto-2">
+          {filtradas.length} {filtradas.length === 1 ? "visita encontrada" : "visitas encontradas"} ·{" "}
+          {totais.entraram} com entrada · {totais.faltaram} não compareceram · {totais.canceladas}{" "}
+          {totais.canceladas === 1 ? "cancelada" : "canceladas"}
         </p>
       </div>
 
-      {vazio ? (
+      {escolha.colunas.length === 0 ? (
         <p className="rounded-lg border border-borda bg-superficie px-3 py-8 text-center text-sm text-texto-suave">
-          Nenhuma visita neste período.
+          Marque ao menos uma coluna.
+        </p>
+      ) : filtradas.length === 0 ? (
+        <p className="rounded-lg border border-borda bg-superficie px-3 py-8 text-center text-sm text-texto-suave">
+          Nenhuma visita encontrada.
         </p>
       ) : (
-        <div className="overflow-auto rounded-lg border border-borda bg-superficie">
-          <table className="w-full border-collapse text-sm print:text-[10px]">
-            <thead className="bg-superficie-3 text-[11px] uppercase tracking-wider text-texto-2">
-              <tr>
-                {CABECALHO.map((c) => (
-                  <th key={c} className="whitespace-nowrap px-2 py-2 text-left font-bold">
-                    {c}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {linhas.map((l) => (
-                <tr key={l.id} className="border-t border-borda align-top">
-                  {colunas(l, agora).map((v, i) => (
-                    <td key={i} className={`px-2 py-1.5 print:px-1 print:py-0.5 ${i <= 1 || i === 3 || i === 8 || i === 9 ? "tabular whitespace-nowrap" : ""}`}>
-                      {v}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TabelaRelatorio colunas={escolha.colunas} linhas={filtradas} compactas={COMPACTAS} />
       )}
     </main>
   );

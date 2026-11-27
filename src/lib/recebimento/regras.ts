@@ -6,7 +6,7 @@
  */
 import { FUSO_PORTARIA } from "@/lib/portaria/constantes";
 import { somarDias } from "@/lib/portaria/datas";
-import { ORDEM_STATUS } from "./constantes";
+import { MOTIVO_NAO_COMPARECEU, ORDEM_STATUS } from "./constantes";
 import type {
   RecebimentoAgendamentoRow,
   RecebimentoConfigRow,
@@ -156,6 +156,20 @@ export function ajudantesPara(
   };
 }
 
+/**
+ * Restricao do veiculo no portal (migration 0030): "somente às 09:00 · até 3
+ * por dia". Nulo quando o veiculo usa a grade inteira, sem limite.
+ */
+export function restricaoPortal(
+  tipo: Pick<RecebimentoTipoVeiculoRow, "hora_portal" | "limite_diario_portal"> | null | undefined,
+): string | null {
+  if (!tipo) return null;
+  const partes: string[] = [];
+  if (tipo.hora_portal) partes.push(`somente às ${horaCurta(tipo.hora_portal)}`);
+  if (tipo.limite_diario_portal) partes.push(`até ${tipo.limite_diario_portal} por dia`);
+  return partes.length ? partes.join(" · ") : null;
+}
+
 /** 6.4: primeiro dia que o calendario do portal libera (agora + antecedencia). */
 export function primeiraDataDoPortal(antecedenciaHoras: number, agora: Date = new Date()): string {
   return dataEMinutosNoFuso(new Date(agora.getTime() + antecedenciaHoras * 3_600_000)).data;
@@ -207,6 +221,13 @@ export function pendenciaDeDiaAnterior(
   hoje: string,
 ): boolean {
   return a.data < hoje && (a.status === "PATIO" || a.status === "DESCARGA");
+}
+
+/** Cancelado pela expiracao (recebimento_expirar): passou do horario sem check-in. */
+export function naoCompareceu(
+  a: Pick<RecebimentoAgendamentoRow, "status" | "motivo_cancelamento">,
+): boolean {
+  return a.status === "CANCELADO" && a.motivo_cancelamento === MOTIVO_NAO_COMPARECEU;
 }
 
 // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import {
   adicionarBloqueio,
+  excluirTipoVeiculo,
   removerBloqueio,
   salvarConfiguracao,
   salvarTipoVeiculo,
@@ -34,6 +35,10 @@ type TipoEditavel = {
   ajudantes: string;
   ativo: boolean;
   ordem: number;
+  /** Vazio = sem limite no portal. */
+  limitePortal: string;
+  /** "HH:MM"; vazio = toda a grade no portal. */
+  horaPortal: string;
 };
 
 /**
@@ -76,6 +81,8 @@ export function TelaConfiguracoes({
       ajudantes: String(t.ajudantes),
       ativo: t.ativo,
       ordem: t.ordem,
+      limitePortal: t.limite_diario_portal == null ? "" : String(t.limite_diario_portal),
+      horaPortal: horaCurta(t.hora_portal),
     }));
   const [tipos, setTipos] = useState<TipoEditavel[]>(paraEdicao);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,7 +90,7 @@ export function TelaConfiguracoes({
 
   const [bloqueio, setBloqueio] = useState({ data: "", motivo: "" });
 
-  const executar = (fn: () => Promise<Resultado>, sucesso: string, depois?: () => void) =>
+  const executar = (fn: () => Promise<Resultado<unknown>>, sucesso: string, depois?: () => void) =>
     iniciar(async () => {
       const r = await fn();
       if (!r.ok) {
@@ -126,9 +133,30 @@ export function TelaConfiguracoes({
           ajudantes: inteiro(t.ajudantes),
           ativo: t.ativo,
           ordem: t.ordem,
+          // 0 tambem e "sem limite": e o que se digita para apagar o limite
+          limiteDiarioPortal:
+            t.limitePortal.trim() === "" || Number(t.limitePortal) === 0 ? null : inteiro(t.limitePortal),
+          horaPortal: t.horaPortal || null,
         }),
       `Veículo ${t.nome.toUpperCase()} salvo.`,
     );
+  };
+
+  const excluirTipo = (i: number, t: TipoEditavel) => {
+    // linha nova, ainda nao salva: so some da tela
+    if (!t.id) {
+      setTipos((lista) => lista.filter((_, j) => j !== i));
+      return;
+    }
+    const id = t.id;
+    if (
+      !window.confirm(
+        `Excluir o veículo ${t.nome}? Ele sai das opções de agendamento. Os agendamentos antigos continuam com o nome do veículo.`,
+      )
+    ) {
+      return;
+    }
+    executar(() => excluirTipoVeiculo(id), `Veículo ${t.nome} excluído.`);
   };
 
   const mudarTipo = (i: number, campo: keyof TipoEditavel, valor: string | boolean) =>
@@ -276,7 +304,15 @@ export function TelaConfiguracoes({
                 onClick={() =>
                   setTipos((l) => [
                     ...l,
-                    { nome: "", horas: "1", ajudantes: "1", ativo: true, ordem: l.length + 1 },
+                    {
+                      nome: "",
+                      horas: "1",
+                      ajudantes: "1",
+                      ativo: true,
+                      ordem: l.length + 1,
+                      limitePortal: "",
+                      horaPortal: "",
+                    },
                   ])
                 }
               >
@@ -291,6 +327,12 @@ export function TelaConfiguracoes({
                   <th className="px-1 py-1 text-left font-bold">Veículo</th>
                   <th className="px-1 py-1 text-left font-bold">Descarga (h)</th>
                   <th className="px-1 py-1 text-left font-bold">Ajudantes</th>
+                  <th className="px-1 py-1 text-left font-bold" title="Máximo por dia no portal do fornecedor">
+                    Limite/dia
+                  </th>
+                  <th className="px-1 py-1 text-left font-bold" title="Único horário oferecido no portal do fornecedor">
+                    Só às
+                  </th>
                   <th className="px-1 py-1 text-left font-bold">Ativo</th>
                   <th />
                 </tr>
@@ -327,6 +369,27 @@ export function TelaConfiguracoes({
                     </td>
                     <td className="px-1 py-1">
                       <input
+                        aria-label="Limite por dia no portal"
+                        type="number"
+                        min={1}
+                        placeholder="—"
+                        value={t.limitePortal}
+                        onChange={(e) => mudarTipo(i, "limitePortal", e.target.value)}
+                        className="w-16 rounded-md border border-borda-forte bg-superficie px-2 py-1 tabular"
+                      />
+                    </td>
+                    <td className="px-1 py-1">
+                      <input
+                        aria-label="Horário fixo no portal"
+                        type="time"
+                        step={3600}
+                        value={t.horaPortal}
+                        onChange={(e) => mudarTipo(i, "horaPortal", e.target.value)}
+                        className="w-28 rounded-md border border-borda-forte bg-superficie px-2 py-1 tabular"
+                      />
+                    </td>
+                    <td className="px-1 py-1">
+                      <input
                         type="checkbox"
                         aria-label="Ativo"
                         className="h-4 w-4 accent-marca-600"
@@ -335,9 +398,21 @@ export function TelaConfiguracoes({
                       />
                     </td>
                     <td className="px-1 py-1 text-right">
-                      <Botao tamanho="pequeno" disabled={pendente} onClick={() => salvarTipo(t)}>
-                        Salvar
-                      </Botao>
+                      <div className="flex justify-end gap-1">
+                        <Botao tamanho="pequeno" disabled={pendente} onClick={() => salvarTipo(t)}>
+                          Salvar
+                        </Botao>
+                        <Botao
+                          tamanho="pequeno"
+                          variante="fantasma"
+                          disabled={pendente}
+                          title={t.id ? `Excluir ${t.nome}` : "Descartar esta linha"}
+                          aria-label={t.id ? `Excluir ${t.nome}` : "Descartar esta linha"}
+                          onClick={() => excluirTipo(i, t)}
+                        >
+                          {t.id ? "Excluir" : "Descartar"}
+                        </Botao>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -345,7 +420,13 @@ export function TelaConfiguracoes({
             </table>
             <p className="mt-2 text-xs text-texto-suave">
               A duração vale para os novos agendamentos; os já marcados guardam a janela com que foram
-              reservados. Desativar tira o veículo das opções sem apagar o histórico.
+              reservados. Desativar tira o veículo das opções sem apagar o histórico; excluir apaga o
+              cadastro (os agendamentos antigos guardam o nome) e só é possível sem entrega em andamento.
+            </p>
+            <p className="mt-1 text-xs text-texto-suave">
+              <strong>Limite/dia</strong> e <strong>Só às</strong> valem só para o portal do
+              fornecedor (em branco ou 0 = sem restrição). O limite conta também os agendamentos feitos
+              aqui dentro, mas a casa pode agendar além dele.
             </p>
           </Cartao>
         ) : null}

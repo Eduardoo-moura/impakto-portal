@@ -55,7 +55,13 @@ function mensagemDeErro(erro: unknown, padrao: string): string {
  */
 export async function registrarEntrada(
   dados: DadosEntrada,
-): Promise<Resultado<{ id: number; pessoaId: number | null }>> {
+): Promise<
+  Resultado<{
+    id: number;
+    pessoaId: number | null;
+    recebimento: { protocolo: string; fornecedor: string } | null;
+  }>
+> {
   await exigirDepartamento("portaria");
 
   const nome = normalizarTexto(dados.nome);
@@ -110,14 +116,29 @@ export async function registrarEntrada(
 
   // A foto do motorista sobe depois, do navegador, para `pessoas/<pessoa_id>/`.
   // Pessoa nova so ganha id dentro da funcao acima, entao ele volta daqui.
-  const { data: acesso } = await supabase
-    .from("portaria_acesso")
-    .select("pessoa_id")
-    .eq("id", id)
-    .maybeSingle();
+  // O gatilho da 0028 faz o check-in do recebimento pela placa; o protocolo
+  // volta para o porteiro saber que o cartao foi para o patio.
+  const [{ data: acesso }, { data: recebimento }] = await Promise.all([
+    supabase.from("portaria_acesso").select("pessoa_id").eq("id", id).maybeSingle(),
+    supabase
+      .from("recebimento_agendamento")
+      .select("protocolo, fornecedor_nome")
+      .eq("acesso_id", id)
+      .maybeSingle(),
+  ]);
 
   revalidatePath("/portaria");
-  return { ok: true, dados: { id, pessoaId: acesso?.pessoa_id ?? null } };
+  revalidatePath("/recebimento");
+  return {
+    ok: true,
+    dados: {
+      id,
+      pessoaId: acesso?.pessoa_id ?? null,
+      recebimento: recebimento
+        ? { protocolo: recebimento.protocolo, fornecedor: recebimento.fornecedor_nome }
+        : null,
+    },
+  };
 }
 
 export interface AjusteDeSaida {

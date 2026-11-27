@@ -73,7 +73,10 @@ senha" dele vai para esse e-mail). `exigirSessao` o devolve a `/fornecedor`; a �
 - Recebimento: as tabelas `recebimento_agendamento`/`recebimento_evento` não têm policy de escrita;
   criar, mover, cancelar e expirar passam só por `recebimento_criar`/`_mover`/`_cancelar`/`_expirar`
   (vaga na doca com trava por data, transição por perfil, trilha). O check-in (Agendado → Pátio)
-  exige o setor Portaria além do Recebimento; o módulo Portaria em si não tem tela de recebimento.
+  exige o setor Portaria além do Recebimento; o módulo Portaria em si não tem tela de recebimento,
+  mas a entrada no Movimento faz o check-in sozinha quando a placa bate com uma entrega do dia
+  (gatilho em `portaria_acesso`, migration 0028, `docs/DECISOES.md` §24); concluir o cartão dá a
+  saída dessa entrada na portaria (gatilho em `recebimento_agendamento`, 0029, §25).
 
 ### Banco (`supabase/`)
 - `migrations/*.sql` é a fonte, numeradas em sequência (`AAAAMMDD00NNNN_nome.sql`). Uma migration

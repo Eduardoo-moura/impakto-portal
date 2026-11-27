@@ -336,6 +336,10 @@ export type RecebimentoTipoVeiculoRow = {
   ajudantes: number;
   ativo: boolean;
   ordem: number;
+  /** Maximo por dia aceito pelo portal (conta os manuais). Nulo = sem limite. */
+  limite_diario_portal: number | null;
+  /** Unico horario ("HH:MM:SS") oferecido no portal. Nulo = toda a grade. */
+  hora_portal: string | null;
 };
 
 export type RecebimentoBloqueioRow = {
@@ -407,6 +411,8 @@ export type RecebimentoAgendamentoRow = {
   concluido_em: Timestamp | null;
   cancelado_em: Timestamp | null;
   cancelado_por_login: string | null;
+  /** Entrada da portaria que fez o check-in pela placa (0028) */
+  acesso_id: number | null;
 };
 
 export type RecebimentoEventoRow = {
@@ -424,7 +430,7 @@ export type RecebimentoEventoRow = {
 export type SlotRecebimentoDb = {
   hora: string;
   disponivel: boolean;
-  motivo: "FECHADO" | "BLOQUEADO" | "ANTECEDENCIA" | "PASSADO" | "LOTADO" | null;
+  motivo: "FECHADO" | "BLOQUEADO" | "ANTECEDENCIA" | "PASSADO" | "LIMITE" | "LOTADO" | null;
 };
 
 /** Linha devolvida por public.recebimento_fornecedores() */
@@ -579,6 +585,11 @@ export type Database = {
         Args: { p_data: string; p_tipo_veiculo_id: number; p_portal?: boolean; p_fuso?: string };
         Returns: SlotRecebimentoDb[];
       };
+      recebimento_restantes_portal: {
+        Args: { p_data: string; p_tipo_veiculo_id: number };
+        Returns: number | null;
+      };
+      recebimento_excluir_tipo_veiculo: { Args: { p_id: number }; Returns: Json };
       recebimento_expirar: { Args: { p_fuso?: string }; Returns: number };
       recebimento_criar: { Args: { p_dados: Json; p_fuso?: string }; Returns: Json };
       recebimento_mover: {
@@ -592,9 +603,24 @@ export type Database = {
       recebimento_acompanhar: { Args: { p_protocolo: string; p_fuso?: string }; Returns: Json };
       recebimento_regras_publicas: { Args: Record<string, never>; Returns: Json };
       recebimento_fornecedores: {
-        Args: { p_busca?: string | null; p_filtro?: string; p_limite?: number; p_offset?: number };
+        Args: {
+          p_busca?: string | null;
+          p_filtro?: string;
+          p_limite?: number;
+          p_offset?: number;
+          /** 0027 */
+          p_uf?: string | null;
+          p_cidade?: string | null;
+          p_ramo?: string | null;
+          p_situacao?: string | null;
+          p_email?: string | null;
+          p_uso?: string | null;
+          p_ordem?: string;
+        };
         Returns: LinhaFornecedorDb[];
       };
+      /** 0027: { ufs, ramos, situacoes } */
+      recebimento_fornecedores_opcoes: { Args: Record<string, never>; Returns: Json };
       recebimento_importar_fornecedores: { Args: { p_linhas: Json }; Returns: Json };
       api_chave_autenticar: {
         Args: { p_hash: string; p_ip?: string | null; p_limite?: number };

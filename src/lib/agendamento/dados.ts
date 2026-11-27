@@ -133,6 +133,8 @@ export interface LinhaRelatorioVisita extends VisitaPainel {
   criado_por_login: string | null;
   motivo_cancelamento: string | null;
   cancelado_por_login: string | null;
+  cancelado_em: string | null;
+  criado_em: string;
 }
 
 /**
@@ -153,7 +155,7 @@ export async function obterRelatorioVisitas({
   let q = supabase
     .from("agendamento")
     .select(
-      "id, visitante_nome, visitante_documento, visitante_telefone, empresa, placa, veiculo, cor, previsto_em, motivo, observacao, situacao, chegada_em, saida_em, acesso_id, anfitriao_nome, criado_por, criado_por_login, recebido_por_login, motivo_cancelamento, cancelado_por_login, department_id",
+      "id, visitante_nome, visitante_documento, visitante_telefone, empresa, placa, veiculo, cor, previsto_em, motivo, observacao, situacao, chegada_em, saida_em, acesso_id, anfitriao_nome, criado_por, criado_por_login, recebido_por_login, motivo_cancelamento, cancelado_por_login, cancelado_em, criado_em, department_id",
     )
     .gte("previsto_em", inicioDoDia(de))
     .lt("previsto_em", fimExclusivo(ate))

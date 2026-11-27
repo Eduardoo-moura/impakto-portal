@@ -9,12 +9,13 @@ import {
 } from "@/lib/agendamento/acoes";
 import type { VisitaPainel } from "@/lib/agendamento/dados";
 import { doFusoParaInstante, formatarHora, hojeNoFuso } from "@/lib/portaria/datas";
-import { dataEMinutosNoFuso, diaDaSemanaIso, diasDoMes } from "@/lib/recebimento/regras";
+import { dataCurta, dataEMinutosNoFuso, diaDaSemanaIso, diasDoMes } from "@/lib/recebimento/regras";
 import { Aviso } from "@/components/ui/Aviso";
 import { Botao } from "@/components/ui/Botao";
 import { Campo, Seletor } from "@/components/ui/Campo";
 import { Cartao } from "@/components/ui/Cartao";
 import { Modal } from "@/components/ui/Modal";
+import { feriadoEm } from "@/lib/agendamento/feriados";
 import { ModalExcluirVisita } from "./ModalExcluirVisita";
 
 /** 6.11: reunioes de 1 hora, nestes horarios (D-13: fixos, como no prototipo). */
@@ -33,6 +34,18 @@ function instante(data: string, hora: string): string {
   const [a, m, d] = data.split("-").map(Number);
   const [h, min] = hora.split(":").map(Number);
   return doFusoParaInstante(a, m, d, h, min).toISOString();
+}
+
+/** Aviso de feriado para a data escolhida; nao bloqueia, so informa. */
+function AvisoFeriado({ data }: { data: string }) {
+  const f = feriadoEm(data);
+  if (!f) return null;
+  return (
+    <Aviso tom="atencao">
+      {dataCurta(data)} é {f.facultativo ? "ponto facultativo" : "feriado nacional"} ({f.nome}). Confirme se
+      haverá expediente antes de marcar.
+    </Aviso>
+  );
 }
 
 export function situacaoVisita(v: VisitaPainel): { rotulo: string; classe: string; marca: string } {
@@ -190,7 +203,11 @@ export function TelaVisitantes({
             </div>
           }
         >
-          <p className="mb-2 text-xs text-texto-suave">Visitas marcadas por qualquer departamento, dia a dia.</p>
+          <p className="mb-2 text-xs text-texto-suave">
+            Visitas marcadas por qualquer departamento, dia a dia. Feriados nacionais em{" "}
+            <span className="font-semibold text-erro-texto">vermelho</span>; pontos facultativos em{" "}
+            <span className="font-semibold text-atencao-texto">âmbar</span>.
+          </p>
           <div className="grid grid-cols-7 gap-1">
             {SEMANA.map((d) => (
               <span key={d} className="py-1 text-center text-[11px] font-bold uppercase text-texto-suave">
@@ -200,6 +217,8 @@ export function TelaVisitantes({
             {diasDoMes(ano, mes).map((dia, i) => {
               if (!dia) return <span key={`v${i}`} />;
               const fimDeSemana = diaDaSemanaIso(dia) >= 6;
+              const feriado = feriadoEm(dia);
+              const corFeriado = feriado?.facultativo ? "text-atencao-texto" : "text-erro-texto";
               const itens = porDia.get(dia) ?? [];
               return (
                 <div
@@ -207,14 +226,28 @@ export function TelaVisitantes({
                   className={`min-h-24 rounded-md border p-1 ${
                     dia === hoje
                       ? "border-marca-500 bg-marca-tenue"
-                      : fimDeSemana
+                      : fimDeSemana || (feriado && !feriado.facultativo)
                         ? "border-borda bg-superficie-3"
                         : "border-borda bg-superficie"
                   }`}
                 >
-                  <span className={`block text-xs font-bold tabular ${fimDeSemana ? "text-texto-fraco" : "text-texto-2"}`}>
-                    {Number(dia.slice(8))}
-                  </span>
+                  <div className="flex items-baseline gap-1">
+                    <span
+                      className={`text-xs font-bold tabular ${
+                        feriado ? corFeriado : fimDeSemana ? "text-texto-fraco" : "text-texto-2"
+                      }`}
+                    >
+                      {Number(dia.slice(8))}
+                    </span>
+                    {feriado ? (
+                      <span
+                        className={`truncate text-[10px] font-semibold ${corFeriado}`}
+                        title={`${feriado.nome} — ${feriado.facultativo ? "ponto facultativo" : "feriado nacional"}`}
+                      >
+                        {feriado.nome}
+                      </span>
+                    ) : null}
+                  </div>
                   <div className="mt-0.5 flex flex-col gap-0.5">
                     {itens.map((v) => {
                       const s = situacaoVisita(v);
@@ -272,6 +305,7 @@ export function TelaVisitantes({
                 opcoes={opcoesHora("")}
               />
             </div>
+            <AvisoFeriado data={form.data} />
             <Campo
               rotulo="Assunto (opcional)"
               value={form.assunto}
@@ -338,6 +372,7 @@ export function TelaVisitantes({
                 opcoes={opcoesHora(edicao.hora)}
               />
             </div>
+            <AvisoFeriado data={edicao.data} />
             <Campo
               rotulo="Assunto"
               value={edicao.assunto}

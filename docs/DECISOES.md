@@ -426,6 +426,119 @@ uma notificação do sistema (o aviso do canto da tela no Windows).
   exige uma aba do Agendamento aberta (pode estar em segundo plano). Aviso com o navegador fechado
   pediria Web Push (service worker + chaves VAPID), que fica para depois se fizer falta.
 
+## 22. Feriados nacionais no calendário de Visitantes
+
+O calendário de Visitantes mostra os feriados nacionais (nome em vermelho, célula como a de fim de
+semana) e os pontos facultativos de Carnaval e Corpus Christi (nome em âmbar). Escolher uma dessas
+datas na nova reunião ou na edição mostra um aviso.
+
+- **Informa, não bloqueia:** a empresa pode ter expediente num feriado, e Carnaval e Corpus Christi
+  nem são feriado por lei. O servidor continua recusando só o fim de semana.
+- **Calculado no código** (`src/lib/agendamento/feriados.ts`): datas fixas e as móveis a partir da
+  Páscoa, sem tabela nem API externa. Consciência Negra (20/11) entra a partir de 2024
+  (Lei 14.759/2023). Feriados estaduais e municipais ficam de fora; se fizerem falta, pedem uma
+  tabela editável nas Configurações.
+
+## 23. Dashboard de recebimento mostra os próximos dias
+
+O protótipo (6.9) mostrava no quadro só as entregas do dia. Como o portal do fornecedor exige
+antecedência (24 h por padrão), nenhum agendamento feito por ele aparecia no dashboard até o
+próprio dia. Agora o quadro carrega também os agendamentos futuros não cancelados: ficam na coluna
+Agendado, depois dos de hoje, sob o separador "Próximos dias", com a data no cartão. Os KPIs de
+hoje continuam só com o dia; um quarto KPI conta os dos próximos dias. A regra de check-in não
+mudou: o banco não a prende à data, então um caminhão adiantado pode ser recebido.
+
+O "não compareceu" (D-02/D-03) continua sendo cancelado automaticamente depois do horário mais a
+tolerância, mas não some mais do quadro: até o fim do dia ele fica na coluna Agendado, com borda
+tracejada e o selo "Não compareceu", só para consulta: não tem botões nem arrasta, porque o banco
+recusa mover cartão cancelado. Os que o sistema já tinha cancelado no dia aparecem do mesmo jeito,
+sem mexer em dado. Caminhão que chega depois disso entra por um agendamento manual novo, ou
+pela própria entrada na portaria (§24).
+
+## 24. Entrada na portaria faz o check-in do recebimento pela placa
+
+Antes o porteiro registrava a entrada no Movimento e repetia o check-in no quadro do
+Recebimento. Agora um gatilho em `portaria_acesso` (migration 0028) move sozinho o cartão para
+"Aguardando no pátio" quando a placa da entrada bate com uma entrega do mesmo dia:
+
+- a placa é comparada só por letras e números e precisa estar completa (7 caracteres), então
+  hífen e máscara não atrapalham e "S/ PLACA" nunca casa;
+- vale para o AGENDADO e também para o "não compareceu" do dia: o caminhão que chega depois da
+  tolerância chegou de fato, e o cartão volta para o pátio;
+- se houver mais de uma entrega da placa no dia, fica a de horário mais próximo da entrada;
+- entrega de outro dia não é tocada: caminhão adiantado continua pelo check-in manual;
+- a trilha do cartão registra o porteiro e o acesso, e `recebimento_agendamento.acesso_id`
+  guarda o vínculo, como `agendamento.acesso_id` nas visitas;
+- antes de salvar, assim que a placa digitada fica completa (sem esperar o Enter, que continua
+  sendo a busca que preenche os campos), o Movimento mostra a faixa "Entrega de fornecedor
+  agendada — hoje às HH:MM (fornecedor)". Só isso, a pedido: o porteiro lê num relance;
+- a entrada já vem preenchida com o que o fornecedor informou: motorista, telefone, veículo e,
+  como empresa, o fornecedor. Com a placa completa, só os campos vazios são ocupados; no Enter, o
+  motorista do agendamento passa na frente do histórico da placa (é quem vem hoje). O portal não
+  pede CPF: o documento só é aproveitado do cadastro de motoristas ou da última visita quando o
+  nome é o mesmo do agendamento — senão fica em branco, porque CPF de outro motorista gravaria a
+  entrada no nome errado;
+- depois de salvar, o Movimento avisa o porteiro com o protocolo que recebeu o check-in;
+- excluir a entrada no Movimento devolve para Agendado o cartão que ainda está no pátio; se a
+  descarga já começou, só o vínculo é solto;
+- falha no gatilho vira WARNING e não desfaz a entrada (operação de apoio não derruba a do
+  portão). A saída na portaria não mexe no cartão: concluir continua com o Recebimento.
+
+## 25. Concluir no recebimento dá a saída na portaria
+
+O caminho inverso do §24. Quando o cartão vai para Concluído, um gatilho em
+`recebimento_agendamento` (migration 0029) registra a saída do veículo na portaria:
+
+- o acesso é o que fez o check-in (`acesso_id`); cartão sem vínculo (check-in feito à mão no
+  quadro) procura a entrada ainda aberta da mesma placa desde a véspera do dia agendado — o
+  caminhão que dormiu no pátio também sai — e grava o vínculo;
+- a saída leva o horário da conclusão e o login de quem concluiu; a auditoria da portaria
+  registra "SAIDA REGISTRADA" com o protocolo da entrega. Entrada que já tem saída não é tocada;
+- a gravação é feita pelo próprio gatilho, e não por `portaria_registrar_saida`: quem conclui é
+  a equipe do Recebimento, que não precisa ter o setor Portaria;
+- voltar o cartão de Concluído desfaz a saída se foi a conclusão que a deu (mesmo horário), com
+  "SAIDA DESFEITA" na auditoria. Saída dada pelo porteiro fica como está;
+- falha vira WARNING e o cartão conclui do mesmo jeito: o porteiro ainda dá a saída pelo botão.
+
+## 26. Carreta no portal: até 3 por dia, só às 09:00
+
+Pedido: no portal do fornecedor, no máximo 3 carretas por dia, e carreta só no horário das
+09:00. A regra não foi amarrada ao nome "CARRETA": virou parâmetro do tipo de veículo
+(migration 0030), editável em Configurações como a duração e os ajudantes:
+
+- `limite_diario_portal` — quantos agendamentos desse veículo o portal aceita no dia;
+- `hora_portal` — único horário oferecido a esse veículo no portal (hora cheia, porque a grade
+  é de hora em hora).
+
+A CARRETA nasce com 3 e 09:00; os outros veículos ficam sem restrição. Detalhes:
+
+- vale **só para o portal**. O agendamento manual (Recebimento, Agendamento, Portaria) continua
+  livre, mas **conta** no limite: o limite é de carretas no dia, não de carretas vindas do
+  portal. Cancelado não conta; concluído conta (o limite é diário, não de vagas simultâneas);
+- no portal, a grade da carreta mostra só o 09:00; com o limite atingido ele aparece como
+  "Limite do dia". A vaga na doca (§20, 6.6) continua valendo por cima disso;
+- `recebimento_criar` confere de novo sob a trava por data (D-06), então dois fornecedores não
+  levam a mesma última carreta do dia;
+- a etapa de horários mostra quantas sobram no dia escolhido ("restam 2 vagas de 3"). Só o
+  texto fixo "até 3 por dia" fazia o fornecedor achar que o limite era dele. Como pela RLS ele
+  só vê os próprios agendamentos, o número vem de `recebimento_restantes_portal` (migration
+  0031), que devolve só a contagem, sem dizer quem agendou.
+
+## 27. Tipo de veículo pode ser excluído
+
+Antes só dava para desativar. Agora a tela de Configurações tem **Excluir** em cada veículo
+(migration 0032):
+
+- o agendamento já guarda o veículo congelado (`veiculo`, `duracao_min`, `ajudantes`), então a
+  FK `tipo_veiculo_id` passou a `ON DELETE SET NULL`: excluir solta o vínculo e o histórico e
+  os relatórios continuam com o nome;
+- a exclusão passa por `recebimento_excluir_tipo_veiculo`, que recusa veículo com entrega em
+  andamento (agendada, no pátio ou descarregando). Essas entregas contam no limite diário do
+  portal (§26), que é pelo `tipo_veiculo_id`; sem o vínculo, deixariam de contar;
+- só o nível 1 do Recebimento/Agendamento exclui. Desativar continua existindo para tirar o
+  veículo das opções sem perder o cadastro;
+- a linha nova do "+ Veículo" que ainda não foi salva tem **Descartar**.
+
 ## Lacunas que precisam de decisão do usuário
 
 Herdadas do §13 do PROJETO-WEB, atualizadas para esta implementação:

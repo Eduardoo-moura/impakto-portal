@@ -13,14 +13,26 @@ import {
 } from "@/lib/recebimento/acoes";
 import { aplicarMascaraCnpj, formatarCnpj, MAX_CNPJ_FORMATADO } from "@/lib/recebimento/documento";
 import { formatarDataHora } from "@/lib/portaria/datas";
+import {
+  contarFiltrosAvancados,
+  FILTROS_AVANCADOS_VAZIOS,
+  ROTULO_EMAIL,
+  ROTULO_ORDEM,
+  ROTULO_USO,
+  urlFiltrosFornecedores,
+  type FiltroAcesso,
+  type FiltroEmail,
+  type FiltroUso,
+  type FiltrosFornecedores,
+  type OpcoesFornecedores,
+  type OrdemFornecedores,
+} from "@/lib/recebimento/filtrosFornecedores";
 import type { LinhaFornecedorDb } from "@/lib/tipos/database";
 import { Aviso } from "@/components/ui/Aviso";
 import { Botao } from "@/components/ui/Botao";
-import { Campo } from "@/components/ui/Campo";
+import { Campo, Seletor } from "@/components/ui/Campo";
 import { Cartao } from "@/components/ui/Cartao";
 import { Modal } from "@/components/ui/Modal";
-
-type Filtro = "TODOS" | "PENDENTES" | "COM_ACESSO";
 
 const LOTE_IMPORTACAO = 500;
 
@@ -110,20 +122,19 @@ export function TelaFornecedores({
   linhas,
   total,
   totais,
-  busca,
-  filtro,
-  pagina,
+  filtros,
+  opcoes,
   porPagina,
 }: {
   rota: string;
   linhas: LinhaFornecedorDb[];
   total: number;
   totais: { todos: number; pendentes: number };
-  busca: string;
-  filtro: Filtro;
-  pagina: number;
+  filtros: FiltrosFornecedores;
+  opcoes: OpcoesFornecedores;
   porPagina: number;
 }) {
+  const { busca, filtro, pagina } = filtros;
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [termo, setTermo] = useState(busca);
@@ -139,22 +150,27 @@ export function TelaFornecedores({
   const [novo, setNovo] = useState(NOVO_VAZIO);
   const [erroNovo, setErroNovo] = useState<string | null>(null);
 
-  const navegar = (mudar: Partial<{ q: string; filtro: Filtro; p: number }>) => {
-    const q = new URLSearchParams();
-    const alvo = { q: busca, filtro, p: pagina, ...mudar };
-    if (alvo.q) q.set("q", alvo.q);
-    if (alvo.filtro !== "TODOS") q.set("filtro", alvo.filtro);
-    if (alvo.p > 1) q.set("p", String(alvo.p));
-    const qs = q.toString();
-    router.replace(`${rota}${qs ? `?${qs}` : ""}`);
-  };
+  const avancados = contarFiltrosAvancados(filtros);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(avancados > 0);
+  const [rascunho, setRascunho] = useState(() => ({
+    uf: filtros.uf,
+    cidade: filtros.cidade,
+    ramo: filtros.ramo,
+    situacao: filtros.situacao,
+    email: filtros.email,
+    uso: filtros.uso,
+    ordem: filtros.ordem,
+  }));
+
+  const navegar = (mudar: Partial<FiltrosFornecedores>) =>
+    router.replace(urlFiltrosFornecedores(rota, { ...filtros, ...mudar }));
 
   // 9.7: busca 150 ms depois da ultima tecla
   const navegarRef = useRef(navegar);
   navegarRef.current = navegar;
   useEffect(() => {
     if (termo === busca) return;
-    const t = setTimeout(() => navegarRef.current({ q: termo, p: 1 }), 150);
+    const t = setTimeout(() => navegarRef.current({ busca: termo, pagina: 1 }), 150);
     return () => clearTimeout(t);
   }, [termo, busca]);
 
@@ -283,11 +299,17 @@ export function TelaFornecedores({
   const ini = total === 0 ? 0 : (pagina - 1) * porPagina + 1;
   const fim = Math.min(pagina * porPagina, total);
 
-  const aba = (valor: Filtro, rotulo: string, contador?: number) => (
+  // Lista do painel: a opcao vazia + o que existe na base (e o valor atual, mesmo que tenha sumido)
+  const lista = (valores: string[], atual: string, vazio = "Todos") => [
+    { valor: "", rotulo: vazio },
+    ...[...new Set([...valores, ...(atual ? [atual] : [])])].map((v) => ({ valor: v, rotulo: v })),
+  ];
+
+  const aba = (valor: FiltroAcesso, rotulo: string, contador?: number) => (
     <button
       key={valor}
       type="button"
-      onClick={() => navegar({ filtro: valor, p: 1 })}
+      onClick={() => navegar({ filtro: valor, pagina: 1 })}
       className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${
         filtro === valor
           ? "bg-destaque font-bold text-destaque-texto"
@@ -338,6 +360,7 @@ export function TelaFornecedores({
             {aba("TODOS", "Todos")}
             {aba("PENDENTES", "Pendentes", totais.pendentes)}
             {aba("COM_ACESSO", "Com acesso")}
+            {aba("DESATIVADOS", "Desativados")}
           </div>
         }
         acoes={
@@ -352,6 +375,13 @@ export function TelaFornecedores({
               />
             </div>
             <Botao
+              variante={avancados > 0 ? "primario" : "secundario"}
+              aria-expanded={filtrosAbertos}
+              onClick={() => setFiltrosAbertos((v) => !v)}
+            >
+              Filtros{avancados > 0 ? ` (${avancados})` : ""}
+            </Botao>
+            <Botao
               onClick={() => {
                 setErroNovo(null);
                 setNovoAberto(true);
@@ -363,6 +393,89 @@ export function TelaFornecedores({
         }
         densidade="compacto"
       >
+        {filtrosAbertos ? (
+          <form
+            className="mb-2 rounded-md border border-borda bg-superficie-2 p-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              navegar({ ...rascunho, pagina: 1 });
+            }}
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Seletor
+                rotulo="UF"
+                value={rascunho.uf}
+                onChange={(e) => setRascunho((r) => ({ ...r, uf: e.target.value }))}
+                opcoes={lista(opcoes.ufs, rascunho.uf, "Todas")}
+              />
+              <Campo
+                rotulo="Cidade"
+                value={rascunho.cidade}
+                placeholder="PARTE DO NOME"
+                onChange={(e) => setRascunho((r) => ({ ...r, cidade: e.target.value.toUpperCase() }))}
+              />
+              <Seletor
+                rotulo="Ramo de atividade"
+                value={rascunho.ramo}
+                onChange={(e) => setRascunho((r) => ({ ...r, ramo: e.target.value }))}
+                opcoes={lista(opcoes.ramos, rascunho.ramo)}
+              />
+              <Seletor
+                rotulo="Situação no ERP"
+                value={rascunho.situacao}
+                onChange={(e) => setRascunho((r) => ({ ...r, situacao: e.target.value }))}
+                opcoes={lista(opcoes.situacoes, rascunho.situacao, "Todas")}
+              />
+              <Seletor
+                rotulo="E-mail de contato"
+                value={rascunho.email}
+                onChange={(e) => setRascunho((r) => ({ ...r, email: e.target.value as FiltroEmail }))}
+                opcoes={[
+                  { valor: "", rotulo: "Tanto faz" },
+                  ...(Object.keys(ROTULO_EMAIL) as Exclude<FiltroEmail, "">[]).map((v) => ({
+                    valor: v,
+                    rotulo: ROTULO_EMAIL[v],
+                  })),
+                ]}
+              />
+              <Seletor
+                rotulo="Uso do portal"
+                value={rascunho.uso}
+                onChange={(e) => setRascunho((r) => ({ ...r, uso: e.target.value as FiltroUso }))}
+                opcoes={[
+                  { valor: "", rotulo: "Tanto faz" },
+                  ...(Object.keys(ROTULO_USO) as Exclude<FiltroUso, "">[]).map((v) => ({
+                    valor: v,
+                    rotulo: ROTULO_USO[v],
+                  })),
+                ]}
+              />
+              <Seletor
+                rotulo="Ordenar por"
+                value={rascunho.ordem}
+                onChange={(e) => setRascunho((r) => ({ ...r, ordem: e.target.value as OrdemFornecedores }))}
+                opcoes={(Object.keys(ROTULO_ORDEM) as OrdemFornecedores[]).map((v) => ({
+                  valor: v,
+                  rotulo: ROTULO_ORDEM[v],
+                }))}
+              />
+              <div className="flex items-end gap-2">
+                <Botao type="submit">Aplicar filtros</Botao>
+                <Botao
+                  type="button"
+                  variante="secundario"
+                  disabled={avancados === 0}
+                  onClick={() => {
+                    setRascunho(FILTROS_AVANCADOS_VAZIOS);
+                    navegar({ ...FILTROS_AVANCADOS_VAZIOS, pagina: 1 });
+                  }}
+                >
+                  Limpar
+                </Botao>
+              </div>
+            </div>
+          </form>
+        ) : null}
         <div className="overflow-auto rounded border border-borda">
           <table className="w-full border-collapse text-sm">
             <thead className="bg-superficie-3 text-[11px] uppercase tracking-wider text-texto-2">
@@ -494,7 +607,7 @@ export function TelaFornecedores({
               tamanho="pequeno"
               variante="secundario"
               disabled={pagina <= 1}
-              onClick={() => navegar({ p: pagina - 1 })}
+              onClick={() => navegar({ pagina: pagina - 1 })}
             >
               ← Anterior
             </Botao>
@@ -502,7 +615,7 @@ export function TelaFornecedores({
               tamanho="pequeno"
               variante="secundario"
               disabled={pagina >= paginas}
-              onClick={() => navegar({ p: pagina + 1 })}
+              onClick={() => navegar({ pagina: pagina + 1 })}
             >
               Próxima →
             </Botao>

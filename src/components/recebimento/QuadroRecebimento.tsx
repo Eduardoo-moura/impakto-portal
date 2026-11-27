@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import {
   cancelarRecebimento,
@@ -20,6 +20,7 @@ import {
   dataCurta,
   dataPorExtenso,
   horaCurta,
+  naoCompareceu,
   pendenciaDeDiaAnterior,
   podeMover,
   proximoStatus,
@@ -124,13 +125,158 @@ export function QuadroRecebimento({
     setLinhas((atual) => atual.map((x) => (x.id === l.id ? { ...x, status: para } : x)));
     executar(() => moverRecebimento(l.id, para), `${l.protocolo} → ${ROTULO_STATUS[para]}.`);
   };
+  const moverRef = useRef(mover);
+  moverRef.current = mover;
+
+  // Arrastar por Pointer Events, nao pelo drag-and-drop do HTML5: este nao
+  // funciona com toque (tablet da doca) e, no Firefox, nao sai de um <button>
+  // nem sem dataTransfer. Mouse comeca a arrastar depois de alguns pixels;
+  // toque so com toque longo, para nao roubar a rolagem da tela.
+  const [ponteiro, setPonteiro] = useState<{ x: number; y: number } | null>(null);
+  const [alvo, setAlvo] = useState<StatusAtivo | null>(null);
+  const quadro = useRef<HTMLDivElement>(null);
+  const arraste = useRef<{
+    linha: Linha;
+    pointerId: number;
+    toque: boolean;
+    x0: number;
+    y0: number;
+    dx: number;
+    dy: number;
+    largura: number;
+    ativo: boolean;
+    alvo: StatusAtivo | null;
+    timer: ReturnType<typeof setTimeout> | null;
+    soltar: () => void;
+  } | null>(null);
+
+  const pressionar = (e: React.PointerEvent<HTMLElement>, l: Linha) => {
+    if (pendente || arraste.current || naoCompareceu(l)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    // os botoes de acao do cartao continuam sendo so clique
+    if ((e.target as HTMLElement).closest("[data-sem-arraste]")) return;
+
+    const caixa = e.currentTarget.getBoundingClientRect();
+    const toque = e.pointerType !== "mouse";
+
+    const ativar = () => {
+      const a = arraste.current;
+      if (!a || a.ativo) return;
+      a.ativo = true;
+      if (a.toque) navigator.vibrate?.(30);
+      setArrastando(a.linha);
+      setPonteiro({ x: a.x0, y: a.y0 });
+    };
+
+    const aoMover = (ev: PointerEvent) => {
+      const a = arraste.current;
+      if (!a || ev.pointerId !== a.pointerId) return;
+      const dist = Math.hypot(ev.clientX - a.x0, ev.clientY - a.y0);
+      if (!a.ativo) {
+        // toque que anda antes do toque longo e rolagem, nao arraste
+        if (a.toque) {
+          if (dist > 8) encerrar();
+          return;
+        }
+        if (dist < 5) return;
+        ativar();
+      }
+      setPonteiro({ x: ev.clientX, y: ev.clientY });
+      const sob = document.elementFromPoint(ev.clientX, ev.clientY);
+      const coluna = (sob?.closest("[data-coluna]")?.getAttribute("data-coluna") ??
+        null) as StatusAtivo | null;
+      if (coluna !== a.alvo) {
+        a.alvo = coluna;
+        setAlvo(coluna);
+      }
+      // rolagem automatica perto das bordas: o quadro rola na horizontal em
+      // telas estreitas e a pagina na vertical
+      const q = quadro.current?.getBoundingClientRect();
+      if (q && quadro.current) {
+        if (ev.clientX < q.left + 40) quadro.current.scrollLeft -= 20;
+        else if (ev.clientX > q.right - 40) quadro.current.scrollLeft += 20;
+      }
+      if (ev.clientY < 40) window.scrollBy(0, -20);
+      else if (ev.clientY > window.innerHeight - 40) window.scrollBy(0, 20);
+    };
+
+    const aoSoltar = (ev: PointerEvent) => {
+      const a = arraste.current;
+      if (!a || ev.pointerId !== a.pointerId) return;
+      if (a.ativo) {
+        // o clique que vem junto com o soltar abriria o detalhe do cartao
+        const engolir = (c: MouseEvent) => c.stopPropagation();
+        window.addEventListener("click", engolir, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", engolir, { capture: true }), 0);
+        if (a.alvo && a.alvo !== a.linha.status) moverRef.current(a.linha, a.alvo);
+      }
+      encerrar();
+    };
+
+    const aoCancelar = (ev: PointerEvent) => {
+      if (arraste.current && ev.pointerId === arraste.current.pointerId) encerrar();
+    };
+    const aoTecla = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") encerrar();
+    };
+    // com o arraste ativo, o dedo nao pode rolar a tela
+    const aoTocar = (ev: TouchEvent) => {
+      if (arraste.current?.ativo) ev.preventDefault();
+    };
+    const aoMenu = (ev: Event) => {
+      if (arraste.current) ev.preventDefault();
+    };
+
+    const encerrar = () => {
+      const a = arraste.current;
+      if (a?.timer) clearTimeout(a.timer);
+      a?.soltar();
+      arraste.current = null;
+      setArrastando(null);
+      setPonteiro(null);
+      setAlvo(null);
+    };
+
+    window.addEventListener("pointermove", aoMover);
+    window.addEventListener("pointerup", aoSoltar);
+    window.addEventListener("pointercancel", aoCancelar);
+    window.addEventListener("keydown", aoTecla);
+    window.addEventListener("touchmove", aoTocar, { passive: false });
+    window.addEventListener("contextmenu", aoMenu);
+
+    arraste.current = {
+      linha: l,
+      pointerId: e.pointerId,
+      toque,
+      x0: e.clientX,
+      y0: e.clientY,
+      dx: e.clientX - caixa.left,
+      dy: e.clientY - caixa.top,
+      largura: caixa.width,
+      ativo: false,
+      alvo: null,
+      timer: toque ? setTimeout(ativar, 300) : null,
+      soltar: () => {
+        window.removeEventListener("pointermove", aoMover);
+        window.removeEventListener("pointerup", aoSoltar);
+        window.removeEventListener("pointercancel", aoCancelar);
+        window.removeEventListener("keydown", aoTecla);
+        window.removeEventListener("touchmove", aoTocar);
+        window.removeEventListener("contextmenu", aoMenu);
+      },
+    };
+  };
+
+  // desmontar no meio de um arraste nao deixa ouvintes na janela
+  useEffect(() => () => arraste.current?.soltar(), []);
 
   const porColuna = useMemo(() => {
     const mapa = new Map<StatusAtivo, Linha[]>();
     for (const c of COLUNAS) mapa.set(c.status, []);
     for (const l of linhas) {
-      if (l.status === "CANCELADO") continue;
-      mapa.get(l.status)?.push(l);
+      // o "nao compareceu" de hoje fica em Agendado, onde o cartao estava
+      if (naoCompareceu(l)) mapa.get("AGENDADO")?.push(l);
+      else if (l.status !== "CANCELADO") mapa.get(l.status)?.push(l);
     }
     return mapa;
   }, [linhas]);
@@ -144,6 +290,10 @@ export function QuadroRecebimento({
       valor: doDia.filter((l) => l.status === "PATIO" || l.status === "DESCARGA").length,
     },
     { rotulo: "Concluídas", valor: doDia.filter((l) => l.status === "CONCLUIDO").length },
+    {
+      rotulo: "Próximos dias",
+      valor: linhas.filter((l) => l.data > hoje && l.status !== "CANCELADO").length,
+    },
   ];
 
   const buscar = () => {
@@ -204,7 +354,7 @@ export function QuadroRecebimento({
         </form>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {kpis.map((k) => (
           <div key={k.rotulo} className="rounded-lg border border-borda bg-superficie p-3 shadow-sm">
             <p className="text-[11px] font-bold uppercase tracking-widest text-texto-suave">
@@ -219,26 +369,21 @@ export function QuadroRecebimento({
       {aviso ? <Aviso tom={aviso.tom}>{aviso.texto}</Aviso> : null}
 
       <div
+        ref={quadro}
         className="grid grid-cols-[repeat(4,minmax(260px,1fr))] gap-3 overflow-x-auto pb-2"
       >
         {colunas.map((c) => {
           const itens = porColuna.get(c.status) ?? [];
           const aceita = arrastando ? podeMover(capacidades, arrastando.status, c.status) : false;
+          const sobre = alvo === c.status && arrastando?.status !== c.status;
           return (
             <section
               key={c.status}
               aria-label={c.rotulo}
-              onDragOver={(e) => {
-                if (aceita) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (arrastando && aceita) mover(arrastando, c.status);
-                setArrastando(null);
-              }}
-              className={`flex min-h-[50vh] flex-col rounded-lg border bg-superficie-2 ${
+              data-coluna={c.status}
+              className={`flex min-h-[50vh] flex-col rounded-lg border bg-superficie-2 transition ${
                 aceita ? "border-marca-500 bg-marca-tenue" : "border-borda"
-              }`}
+              } ${sobre ? (aceita ? "ring-3 ring-marca-500" : "ring-3 ring-erro-borda") : ""}`}
             >
               <header className="flex items-center justify-between border-b border-borda px-3 py-2">
                 <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-texto-2">
@@ -254,26 +399,34 @@ export function QuadroRecebimento({
                 {itens.length === 0 ? (
                   <p className="py-6 text-center text-xs text-texto-fraco">Nenhum cartão.</p>
                 ) : (
-                  itens.map((l) => (
-                    <Cartao
-                      key={l.id}
-                      linha={l}
-                      hoje={hoje}
-                      capacidades={capacidades}
-                      destacado={destacado === l.id}
-                      desabilitado={pendente}
-                      registrar={(el) => {
-                        if (el) cartoes.current.set(l.id, el);
-                        else cartoes.current.delete(l.id);
-                      }}
-                      onArrastar={setArrastando}
-                      onMover={(para) => mover(l, para)}
-                      onDetalhe={() => setDetalhe(l)}
-                      onCancelar={() => {
-                        setMotivo("");
-                        setCancelando(l);
-                      }}
-                    />
+                  itens.map((l, i) => (
+                    <Fragment key={l.id}>
+                      {/* a lista vem ordenada por data: o primeiro futuro abre o bloco */}
+                      {l.data > hoje && (i === 0 || itens[i - 1].data <= hoje) ? (
+                        <p className="mt-2 border-t border-borda pt-2 text-[11px] font-bold uppercase tracking-widest text-texto-suave">
+                          Próximos dias
+                        </p>
+                      ) : null}
+                      <Cartao
+                        linha={l}
+                        hoje={hoje}
+                        capacidades={capacidades}
+                        destacado={destacado === l.id}
+                        desabilitado={pendente}
+                        emArraste={arrastando?.id === l.id}
+                        registrar={(el) => {
+                          if (el) cartoes.current.set(l.id, el);
+                          else cartoes.current.delete(l.id);
+                        }}
+                        onPressionar={(e) => pressionar(e, l)}
+                        onMover={(para) => mover(l, para)}
+                        onDetalhe={() => setDetalhe(l)}
+                        onCancelar={() => {
+                          setMotivo("");
+                          setCancelando(l);
+                        }}
+                      />
+                    </Fragment>
                   ))
                 )}
               </div>
@@ -282,10 +435,43 @@ export function QuadroRecebimento({
         })}
       </div>
 
-      <p className="flex items-center gap-2 text-xs text-texto-suave">
-        <span className="amostra-pendencia inline-block h-3 w-3 rounded-sm" />
-        Veículo de dia anterior que ainda está no pátio ou na doca.
-      </p>
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-texto-suave">
+        <p className="flex items-center gap-2">
+          <span className="amostra-pendencia inline-block h-3 w-3 rounded-sm" />
+          Veículo de dia anterior que ainda está no pátio ou na doca.
+        </p>
+        <p className="flex items-center gap-2">
+          <span className="inline-block h-3 w-3 rounded-sm border border-dashed border-erro-borda bg-erro-tenue" />
+          Não fez check-in até o fim da tolerância: cancelado como “não compareceu”.
+        </p>
+        <p>Arraste o cartão para outra coluna (no tablet, toque e segure).</p>
+      </div>
+
+      {arrastando && ponteiro && arraste.current ? (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed z-50 rotate-2 rounded-md border border-marca-500 bg-superficie p-2.5 text-sm shadow-lg"
+          style={{
+            left: ponteiro.x - arraste.current.dx,
+            top: ponteiro.y - arraste.current.dy,
+            width: arraste.current.largura,
+          }}
+        >
+          <span className="font-mono text-xs font-bold text-marca-contraste">
+            {arrastando.protocolo}
+          </span>
+          <span className="mt-1 block font-semibold leading-tight text-texto">
+            {arrastando.fornecedor_nome}
+          </span>
+          <span className="mt-1 block text-xs text-texto-2">
+            {alvo && alvo !== arrastando.status
+              ? podeMover(capacidades, arrastando.status, alvo)
+                ? `Soltar em: ${ROTULO_STATUS[alvo]}`
+                : "Seu perfil não pode mover para esta coluna"
+              : `${ROTULO_STATUS[arrastando.status]} · ${horaCurta(arrastando.hora)}`}
+          </span>
+        </div>
+      ) : null}
 
       <ModalAgendamentoManual
         aberto={manualAberto}
@@ -363,8 +549,9 @@ function Cartao({
   capacidades,
   destacado,
   desabilitado,
+  emArraste,
   registrar,
-  onArrastar,
+  onPressionar,
   onMover,
   onDetalhe,
   onCancelar,
@@ -374,27 +561,35 @@ function Cartao({
   capacidades: Capacidades;
   destacado: boolean;
   desabilitado: boolean;
+  emArraste: boolean;
   registrar: (el: HTMLElement | null) => void;
-  onArrastar: (l: Linha | null) => void;
+  onPressionar: (e: React.PointerEvent<HTMLElement>) => void;
   onMover: (para: StatusAtivo) => void;
   onDetalhe: () => void;
   onCancelar: () => void;
 }) {
-  const proximo = proximoStatus(l.status);
-  const anterior = anteriorStatus(l.status);
+  // ja cancelado pela expiracao: so leitura, o banco recusa mover
+  const faltou = naoCompareceu(l);
+  const proximo = faltou ? null : proximoStatus(l.status);
+  const anterior = faltou ? null : anteriorStatus(l.status);
   const avancar = proximo && podeMover(capacidades, l.status, proximo) ? proximo : null;
   const voltar = anterior && podeMover(capacidades, l.status, anterior) ? anterior : null;
-  const arrastavel = !!avancar || !!voltar || capacidades.admin;
+  const podeCancelar = capacidades.admin && !faltou;
+  // todo cartao ativo arrasta; soltar onde o perfil nao pode explica o motivo,
+  // em vez de o cartao simplesmente nao se mexer
+  const arrastavel = !faltou && !desabilitado;
   const antigo = pendenciaDeDiaAnterior(l, hoje);
 
   return (
     <article
       ref={registrar}
-      draggable={arrastavel && !desabilitado}
-      onDragStart={() => onArrastar(l)}
-      onDragEnd={() => onArrastar(null)}
-      className={`rounded-md border p-2.5 text-sm shadow-sm transition ${
-        antigo ? "linha-pendencia border-atencao-borda" : "border-borda bg-superficie"
+      onPointerDown={onPressionar}
+      className={`select-none rounded-md border p-2.5 text-sm shadow-sm transition [-webkit-touch-callout:none] ${emArraste ? "opacity-40" : ""} ${
+        faltou
+          ? "border-dashed border-erro-borda bg-erro-tenue"
+          : antigo
+            ? "linha-pendencia border-atencao-borda"
+            : "border-borda bg-superficie"
       } ${destacado ? "ring-3 ring-marca-500" : ""} ${arrastavel ? "cursor-grab" : ""}`}
     >
       <button
@@ -425,6 +620,11 @@ function Cartao({
             {l.nota_fiscal ? `NF ${l.nota_fiscal}` : ""}
           </span>
         ) : null}
+        {faltou ? (
+          <span className="mt-1 mr-1 inline-block rounded border border-erro-borda px-1.5 py-0.5 text-[10px] font-bold uppercase text-erro-texto">
+            Não compareceu
+          </span>
+        ) : null}
         {l.origem === "MANUAL" ? (
           <span className="mt-1 inline-block rounded bg-superficie-4 px-1.5 py-0.5 text-[10px] font-bold uppercase text-texto-2">
             Manual
@@ -432,8 +632,11 @@ function Cartao({
         ) : null}
       </button>
 
-      {avancar || voltar || capacidades.admin ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-borda pt-2">
+      {avancar || voltar || podeCancelar ? (
+        <div
+          data-sem-arraste
+          className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-borda pt-2"
+        >
           {avancar ? (
             <Botao
               tamanho="pequeno"
@@ -455,7 +658,7 @@ function Cartao({
               ↩ Voltar
             </Botao>
           ) : null}
-          {capacidades.admin ? (
+          {podeCancelar ? (
             <Botao
               tamanho="pequeno"
               variante="fantasma"
@@ -476,7 +679,7 @@ function Cartao({
 
 function Detalhe({ linha: l }: { linha: Linha }) {
   const itens: Array<[string, string]> = [
-    ["Status", ROTULO_STATUS[l.status]],
+    ["Status", naoCompareceu(l) ? "Cancelado — não compareceu" : ROTULO_STATUS[l.status]],
     ["Origem", l.origem === "PORTAL" ? "Portal do fornecedor" : "Manual"],
     ["Fornecedor", l.fornecedor_nome],
     ["CNPJ do fornecedor", formatarCnpj(l.fornecedor_cnpj)],

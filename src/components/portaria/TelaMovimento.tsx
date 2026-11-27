@@ -14,17 +14,32 @@ import { consultarMotorista } from "@/lib/motoristas/acoes";
 import { enviarFotoMotorista, type FotoEscolhida } from "@/lib/portaria/fotoMotorista";
 import type { ConsultaMotorista, MotoristaVisivel } from "@/lib/motoristas/api";
 import { DIAS_PENDENCIA_NA_GRADE, FUSO_PORTARIA } from "@/lib/portaria/constantes";
-import { formatarDocumento, normalizarDocumento, normalizarPlaca } from "@/lib/portaria/mascaras";
+import {
+  aplicarMascaraCelular,
+  formatarDocumento,
+  normalizarDocumento,
+  normalizarPlaca,
+  normalizarTexto,
+  placaCompleta,
+} from "@/lib/portaria/mascaras";
 import { Aviso } from "@/components/ui/Aviso";
 import { Botao } from "@/components/ui/Botao";
 import { Modal } from "@/components/ui/Modal";
-import { FormularioEntrada, type Preenchimento } from "./FormularioEntrada";
+import { FormularioEntrada, type EstadoEntrada, type Preenchimento } from "./FormularioEntrada";
 import { ParecerCadastro } from "./ParecerCadastro";
 import { DetalheAcesso } from "./DetalheAcesso";
 import { GradeMovimento } from "./GradeMovimento";
 import { GradeHistorico } from "./GradeHistorico";
 import { PainelMercadorias } from "./PainelMercadorias";
-import type { LinhaGrade, LinhaHistorico, MercadoriaRow } from "@/lib/tipos/database";
+import { hojeNoFuso } from "@/lib/portaria/datas";
+import { MOTIVO_NAO_COMPARECEU } from "@/lib/recebimento/constantes";
+import { horaCurta } from "@/lib/recebimento/regras";
+import type {
+  LinhaGrade,
+  LinhaHistorico,
+  MercadoriaRow,
+  RecebimentoAgendamentoRow,
+} from "@/lib/tipos/database";
 
 interface UltimaVisita {
   documento?: string;
@@ -36,6 +51,36 @@ interface UltimaVisita {
   prestador?: boolean | null;
   agregado?: boolean | null;
   acompanhantes?: { documento: string | null; nome: string }[];
+}
+
+type EntregaFornecedor = Pick<
+  RecebimentoAgendamentoRow,
+  | "fornecedor_nome"
+  | "motorista_nome"
+  | "motorista_telefone"
+  | "veiculo"
+  | "hora"
+  | "status"
+  | "placa"
+>;
+
+/** Nome comparavel: maiusculas, sem acento e sem espaco sobrando. */
+const semAcento = (texto: string | null | undefined) =>
+  normalizarTexto(texto).normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+/**
+ * O que o fornecedor informou no agendamento, no formato do formulario. Sem
+ * CPF (o portal nao pede) e sem ajudantes (so a quantidade). A empresa e o
+ * fornecedor: e o que identifica a entrega na grade da portaria.
+ */
+function dadosDaEntrega(e: EntregaFornecedor): Partial<EstadoEntrada> {
+  const dados: Partial<EstadoEntrada> = {
+    nome: normalizarTexto(e.motorista_nome),
+    celular: aplicarMascaraCelular(e.motorista_telefone),
+    tipoVeiculo: normalizarTexto(e.veiculo),
+    empresa: normalizarTexto(e.fornecedor_nome),
+  };
+  return Object.fromEntries(Object.entries(dados).filter(([, v]) => v)) as Partial<EstadoEntrada>;
 }
 
 const simNao = (v: boolean | null | undefined): "SIM" | "NAO" | "" =>
@@ -103,6 +148,8 @@ export function TelaMovimento({
   const token = useRef(visitaAgendada ? 1 : 0);
   /** Parecer do cadastro externo de motoristas para a busca em tela. */
   const [parecer, setParecer] = useState<ConsultaMotorista | null>(null);
+  /** Entrega de fornecedor de hoje que bate com a placa pesquisada. */
+  const [entrega, setEntrega] = useState<EntregaFornecedor | null>(null);
   /** Registro aberto no painel lateral (clique na linha da grade). */
   const [detalheId, setDetalheId] = useState<number | null>(null);
   /** Busca que nao achou o motorista no cadastro externo: abre o pop-up. */
@@ -200,24 +247,43 @@ export function TelaMovimento({
     v: UltimaVisita | null,
     cadastro: MotoristaVisivel | null,
     manterPlaca: boolean,
+    entregaDoDia: EntregaFornecedor | null = null,
   ) => {
-    if (!v && !cadastro) return;
+    if (!v && !cadastro && !entregaDoDia) return;
     token.current += 1;
 
     const placaDoCadastro = cadastro?.placa ?? "";
     const placa = placaDoCadastro || v?.placa || "";
 
+    // Entrega de fornecedor de hoje: o motorista que ele informou e quem vem
+    // agora, e passa na frente do que a placa trouxe de outras visitas. O
+    // portal nao pede CPF; o documento so vem do cadastro ou do historico se
+    // for a mesma pessoa - CPF de outro motorista gravaria a entrada errada.
+    const motorista = normalizarTexto(entregaDoDia?.motorista_nome);
+    const mesmoMotorista = (nome: string | null | undefined) =>
+      !motorista || semAcento(nome) === semAcento(motorista);
+    const documento = mesmoMotorista(cadastro?.nome)
+      ? cadastro?.cpf || (mesmoMotorista(v?.nome) ? v?.documento : "") || ""
+      : mesmoMotorista(v?.nome)
+        ? v?.documento || ""
+        : "";
+
     setPreenchimento({
       token: token.current,
       dados: {
-        documento: cadastro?.cpf || v?.documento || "",
-        nome: cadastro?.nome || v?.nome || "",
-        celular: cadastro?.celular || v?.celular || "",
+        documento,
+        nome: motorista || cadastro?.nome || v?.nome || "",
+        celular:
+          aplicarMascaraCelular(entregaDoDia?.motorista_telefone) ||
+          (mesmoMotorista(cadastro?.nome) ? cadastro?.celular : "") ||
+          (mesmoMotorista(v?.nome) ? v?.celular : "") ||
+          "",
         // busca por placa NAO reescreve a placa (ja esta digitada)
         ...(manterPlaca ? {} : { placa }),
-        tipoVeiculo: cadastro?.modelo || v?.tipo_veiculo || "",
-        // estes o cadastro externo nao tem: vem da visita anterior
-        empresa: v?.empresa ?? "",
+        tipoVeiculo:
+          cadastro?.modelo || v?.tipo_veiculo || normalizarTexto(entregaDoDia?.veiculo) || "",
+        // estes o cadastro externo nao tem: vem da entrega ou da visita anterior
+        empresa: normalizarTexto(entregaDoDia?.fornecedor_nome) || v?.empresa || "",
         prestador: simNao(v?.prestador),
         agregado: simNao(v?.agregado),
         acompanhantes:
@@ -233,8 +299,13 @@ export function TelaMovimento({
     achouLocal: boolean,
     cadastro: MotoristaVisivel | null,
     alvo: "placa" | "documento",
+    deFornecedor = false,
   ) => {
-    if (achouLocal && cadastro) {
+    // a faixa da entrega de fornecedor ja explica a tela; "placa nao
+    // encontrada" ao lado dos campos preenchidos so confundiria
+    if (deFornecedor && !achouLocal && !cadastro) {
+      setAviso(null);
+    } else if (achouLocal && cadastro) {
       setAviso({
         tom: "sucesso",
         texto: "Visita anterior e cadastro de motorista encontrados — campos preenchidos.",
@@ -286,6 +357,63 @@ export function TelaMovimento({
       texto: "Nao foi possivel consultar o historico agora. Tente de novo em instantes.",
     });
 
+  /**
+   * Entrega de fornecedor de hoje com esta placa, no Recebimento. Informa o
+   * porteiro e preenche a entrada; o check-in em si e o gatilho da 0028, na
+   * hora de salvar. A placa do agendamento pode estar com mascara, por isso a
+   * comparacao e feita aqui, normalizada, sobre as poucas entregas do dia.
+   * Falha vale como "nao tem".
+   */
+  const buscarEntregaFornecedor = useCallback(
+    async (norm: string): Promise<EntregaFornecedor | null> => {
+      try {
+        const { data } = await supabase
+          .from("recebimento_agendamento")
+          .select(
+            "fornecedor_nome, motorista_nome, motorista_telefone, veiculo, hora, status, placa",
+          )
+          .eq("data", hojeNoFuso())
+          .or(
+            `status.in.(AGENDADO,PATIO,DESCARGA),and(status.eq.CANCELADO,motivo_cancelamento.eq."${MOTIVO_NAO_COMPARECEU}")`,
+          )
+          .not("placa", "is", null)
+          .order("hora")
+          .limit(500);
+        const daPlaca = (data ?? []).filter((a) => normalizarPlaca(a.placa) === norm);
+        // como no gatilho: o agendamento ativo antes do "nao compareceu"
+        return daPlaca.find((a) => a.status !== "CANCELADO") ?? daPlaca[0] ?? null;
+      } catch {
+        return null;
+      }
+    },
+    [supabase],
+  );
+
+  // Placa completa no formulario -> consulta o Recebimento; incompleta ou
+  // vazia (inclusive depois de salvar) tira o aviso. So a resposta da ultima
+  // placa escreve, como na grade. Achou: preenche so os campos vazios com o
+  // que o fornecedor informou - o Enter (buscarPlaca) e que junta tudo.
+  const ultimaPlacaConsultada = useRef("");
+  const aoAlterarPlaca = useCallback(
+    async (placa: string) => {
+      const norm = placaCompleta(placa) ? normalizarPlaca(placa) : "";
+      if (norm === ultimaPlacaConsultada.current) return;
+      ultimaPlacaConsultada.current = norm;
+      if (!norm) {
+        setEntrega(null);
+        return;
+      }
+      const achada = await buscarEntregaFornecedor(norm);
+      if (ultimaPlacaConsultada.current !== norm) return;
+      setEntrega(achada);
+      if (achada) {
+        token.current += 1;
+        setPreenchimento({ token: token.current, soVazios: true, dados: dadosDaEntrega(achada) });
+      }
+    },
+    [buscarEntregaFornecedor],
+  );
+
   const buscarPlaca = async (placa: string) => {
     const norm = normalizarPlaca(placa);
     if (!norm) {
@@ -295,19 +423,23 @@ export function TelaMovimento({
     setAlvoHistorico(norm);
     void carregarHistorico(norm, null);
 
-    // as duas fontes em paralelo: uma nao espera a outra
-    const [{ data, error }, consulta] = await Promise.all([
+    // as fontes em paralelo: uma nao espera a outra. A entrega de fornecedor
+    // e consultada de novo: o Enter pode vir antes da resposta de aoAlterarPlaca
+    ultimaPlacaConsultada.current = placaCompleta(norm) ? norm : "";
+    const [{ data, error }, consulta, entregaDoDia] = await Promise.all([
       supabase.rpc("portaria_ultima_visita", { p_placa: norm, p_documento: null }),
       consultarSemFalhar({ placa: norm }),
+      placaCompleta(norm) ? buscarEntregaFornecedor(norm) : Promise.resolve(null),
     ]);
 
+    setEntrega(entregaDoDia);
     setParecer(consulta);
     if (semCadastroEmLugarNenhum(consulta, data, error)) {
       setSemCadastro({ alvo: "placa", valor: norm });
     }
-    preencher((data as UltimaVisita) ?? null, consulta.motorista, true);
-    if (error && !consulta.motorista) avisarFalhaDaBusca();
-    else avisarOrigem(!!data, consulta.motorista, "placa");
+    preencher((data as UltimaVisita) ?? null, consulta.motorista, true, entregaDoDia);
+    if (error && !consulta.motorista && !entregaDoDia) avisarFalhaDaBusca();
+    else avisarOrigem(!!data, consulta.motorista, "placa", !!entregaDoDia);
   };
 
   const buscarDocumento = async (documento: string) => {
@@ -347,6 +479,9 @@ export function TelaMovimento({
     setAlvoHistorico(null);
     setHistorico([]);
     setParecer(null);
+    // a entrada gravada ja fez o check-in; a faixa e o protocolo vao no aviso
+    setEntrega(null);
+    ultimaPlacaConsultada.current = "";
 
     // Foto do motorista: mesmo principio da baixa na agenda, logo abaixo. A
     // entrada ja esta gravada e continua valendo; se a foto falhar, a falha
@@ -354,6 +489,13 @@ export function TelaMovimento({
     // ficou sem rosto.
     const avisos: string[] = [];
     let falhou = false;
+
+    // a placa casou com uma entrega de hoje: o banco ja fez o check-in
+    if (r.dados?.recebimento) {
+      avisos.push(
+        `Check-in feito no Recebimento: ${r.dados.recebimento.protocolo} (${r.dados.recebimento.fornecedor}) está aguardando no pátio.`,
+      );
+    }
 
     if (foto) {
       const envio =
@@ -437,6 +579,8 @@ export function TelaMovimento({
           </Aviso>
         ) : null}
 
+        {entrega ? <AvisoEntregaFornecedor entrega={entrega} /> : null}
+
         {aviso ? <Aviso tom={aviso.tom}>{aviso.texto}</Aviso> : null}
 
         <ParecerCadastro consulta={parecer} />
@@ -446,6 +590,7 @@ export function TelaMovimento({
           onSalvar={salvar}
           onBuscarPlaca={buscarPlaca}
           onBuscarDocumento={buscarDocumento}
+          onPlacaAlterada={aoAlterarPlaca}
           preenchimento={preenchimento}
         />
 
@@ -518,5 +663,15 @@ export function TelaMovimento({
         }
       />
     </main>
+  );
+}
+
+/** Faixa da busca por placa: so o essencial para o porteiro, num relance. */
+function AvisoEntregaFornecedor({ entrega: e }: { entrega: EntregaFornecedor }) {
+  return (
+    <Aviso tom="atencao">
+      <strong>Entrega de fornecedor agendada</strong> — hoje às {horaCurta(e.hora)} (
+      {e.fornecedor_nome}).
+    </Aviso>
   );
 }

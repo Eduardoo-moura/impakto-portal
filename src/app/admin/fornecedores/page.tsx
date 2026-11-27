@@ -2,13 +2,13 @@ import { TelaFornecedores } from "@/components/recebimento/TelaFornecedores";
 import {
   contarFornecedores,
   listarFornecedores,
+  obterOpcoesFornecedores,
   POR_PAGINA_FORNECEDORES,
 } from "@/lib/recebimento/dados";
+import { lerFiltrosFornecedores } from "@/lib/recebimento/filtrosFornecedores";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Fornecedores — IMPAKTO" };
-
-type Filtro = "TODOS" | "PENDENTES" | "COM_ACESSO";
 
 /**
  * Cadastro de fornecedores na Administracao, ao lado de Usuarios e setores:
@@ -19,17 +19,13 @@ type Filtro = "TODOS" | "PENDENTES" | "COM_ACESSO";
 export default async function PaginaAdminFornecedores({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; filtro?: string; p?: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const sp = await searchParams;
-  const busca = (sp.q ?? "").trim();
-  const filtro: Filtro =
-    sp.filtro === "PENDENTES" || sp.filtro === "COM_ACESSO" ? sp.filtro : "TODOS";
-  const pagina = Math.max(Number(sp.p) || 1, 1);
-
-  const [{ linhas, total }, totais] = await Promise.all([
-    listarFornecedores({ busca, filtro, pagina }),
+  const filtros = lerFiltrosFornecedores(await searchParams);
+  const [{ linhas, total }, totais, opcoes] = await Promise.all([
+    listarFornecedores(filtros),
     contarFornecedores(),
+    obterOpcoesFornecedores(),
   ]);
 
   return (
@@ -38,9 +34,8 @@ export default async function PaginaAdminFornecedores({
       linhas={linhas}
       total={total}
       totais={totais}
-      busca={busca}
-      filtro={filtro}
-      pagina={pagina}
+      filtros={filtros}
+      opcoes={opcoes}
       porPagina={POR_PAGINA_FORNECEDORES}
     />
   );

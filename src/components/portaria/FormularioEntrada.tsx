@@ -56,6 +56,8 @@ const CHAVE_RASCUNHO = "portaria:rascunho-entrada";
 export interface Preenchimento {
   token: number;
   dados: Partial<EstadoEntrada>;
+  /** So ocupa campo vazio: nao passa por cima do que o porteiro ja digitou. */
+  soVazios?: boolean;
 }
 
 /**
@@ -84,6 +86,7 @@ export function FormularioEntrada({
   onSalvar,
   onBuscarPlaca,
   onBuscarDocumento,
+  onPlacaAlterada,
   preenchimento,
   ocupado,
 }: {
@@ -94,6 +97,8 @@ export function FormularioEntrada({
   ) => Promise<{ ok: boolean; erro?: string }>;
   onBuscarPlaca: (placa: string) => void;
   onBuscarDocumento: (documento: string) => void;
+  /** A cada mudanca da placa, digitada ou preenchida pela busca. */
+  onPlacaAlterada?: (placa: string) => void;
   preenchimento?: Preenchimento | null;
   ocupado?: boolean;
 }) {
@@ -136,7 +141,17 @@ export function FormularioEntrada({
   useEffect(() => {
     if (!preenchimento || preenchimento.token === tokenAplicado.current) return;
     tokenAplicado.current = preenchimento.token;
-    setForm((f) => ({ ...f, ...comCpfPontuado(preenchimento.dados) }));
+    const dados = comCpfPontuado(preenchimento.dados);
+    setForm((f) => {
+      if (!preenchimento.soVazios) return { ...f, ...dados };
+      const vazios = Object.fromEntries(
+        Object.entries(dados).filter(([campo]) => {
+          const atual = f[campo as keyof EstadoEntrada];
+          return typeof atual === "string" && atual.trim() === "";
+        }),
+      );
+      return { ...f, ...vazios };
+    });
   }, [preenchimento]);
 
   // --- CPF -----------------------------------------------------------------
@@ -162,6 +177,12 @@ export function FormularioEntrada({
     if (valor.length > anterior.length && mascarado === anterior) beep();
     alterar(campo, mascarado);
   };
+
+  // A tela consulta o Recebimento com a placa completa, sem esperar o Enter:
+  // a busca do Enter preenche campos, esta so avisa
+  useEffect(() => {
+    onPlacaAlterada?.(form.placa);
+  }, [form.placa, onPlacaAlterada]);
 
   // --- acompanhantes -------------------------------------------------------
   const alterarAcompanhante = (indice: number, campo: "documento" | "nome", valor: string) =>

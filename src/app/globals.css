@@ -147,7 +147,7 @@
 
     --color-barra: #151c2a;
     --color-trilho: #0f1420;
-    --color-pilula-texto: #b4bdcc;
+    --color-pilula-texto: #f1f5f9;
     --color-pilula-hover: #1f2838;
     --color-contador: #3b7bf0;
     --color-controle: #1f2838;
@@ -252,4 +252,24 @@ body {
   .min-h-screen {
     min-height: 0 !important;
   }
+}
+
+/* Sinal de autopreenchimento do navegador: a senha preenchida sozinha nao e
+   visivel ao JavaScript ate a pessoa interagir, mas a animacao dispara o
+   `animationstart`. O login usa isso para apagar a credencial de uma porta
+   que o navegador poe na outra. Seletores separados: um invalido derrubaria a
+   regra inteira. */
+@keyframes autopreenchimento {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+input:-webkit-autofill {
+  animation: autopreenchimento 1ms;
+}
+input:autofill {
+  animation: autopreenchimento 1ms;
 }

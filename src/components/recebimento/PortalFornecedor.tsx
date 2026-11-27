@@ -34,17 +34,25 @@ export function PortalFornecedor({
   abertas,
   recentes,
   regras,
+  dataFiltro,
 }: {
   fornecedor: RecebimentoFornecedorRow;
   abertas: RecebimentoAgendamentoRow[];
   recentes: RecebimentoAgendamentoRow[];
   regras: ResumoRegras;
+  /** "yyyy-MM-dd" quando os encerrados estao filtrados por data. */
+  dataFiltro: string | null;
 }) {
   const supabase = supabaseNavegador();
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [cancelando, setCancelando] = useState<RecebimentoAgendamentoRow | null>(null);
   const [aviso, setAviso] = useState<{ tom: "erro" | "sucesso"; texto: string } | null>(null);
+  const [filtroAberto, setFiltroAberto] = useState(false);
+
+  // A data vai na URL: a busca e no servidor, porque sem filtro so chegam os 10 ultimos
+  const filtrarPorData = (data: string) =>
+    router.push(data ? `/fornecedor/agendamentos?data=${data}` : "/fornecedor/agendamentos");
 
   useEffect(() => {
     const canal = supabase
@@ -165,34 +173,72 @@ export function PortalFornecedor({
           <p className="mt-1 text-xs text-texto-suave">{AVISO_CANCELAMENTO_AUTOMATICO}</p>
         </Cartao>
 
-        {recentes.length > 0 ? (
-          <Cartao titulo="Encerrados recentemente" densidade="compacto">
-            <ul className="divide-y divide-borda text-sm">
-              {recentes.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-1 py-1.5">
-                  <span>
-                    <span className="font-mono text-xs font-bold">{a.protocolo}</span>{" "}
-                    <span className="text-texto-2">
-                      {dataCurta(a.data)} {horaCurta(a.hora)}
-                    </span>
-                  </span>
-                  <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${CLASSE_STATUS[a.status]}`}>
-                    {a.status === "CANCELADO" && a.motivo_cancelamento
-                      ? a.motivo_cancelamento === "NAO COMPARECEU"
-                        ? "CANCELADO — SEM CHECK-IN NO HORÁRIO"
-                        : `CANCELADO — ${a.motivo_cancelamento}`
-                      : ROTULO_STATUS[a.status].toUpperCase()}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Cartao>
-        ) : null}
-
         <Cartao titulo="Ajudantes exigidos">
           <RegrasAjudantes regras={regras} />
         </Cartao>
 
+        {recentes.length > 0 || dataFiltro || filtroAberto ? (
+          <Cartao
+            titulo={dataFiltro ? `Encerrados em ${dataCurta(dataFiltro)}` : "Encerrados recentemente"}
+            densidade="compacto"
+            acoes={
+              filtroAberto || dataFiltro ? (
+                <>
+                  <input
+                    type="date"
+                    aria-label="Filtrar encerrados por data"
+                    autoFocus={!dataFiltro}
+                    value={dataFiltro ?? ""}
+                    onChange={(e) => filtrarPorData(e.target.value)}
+                    className="rounded-md border border-borda-forte bg-superficie px-2 py-1 text-xs text-texto"
+                  />
+                  <Botao
+                    tamanho="pequeno"
+                    variante="secundario"
+                    onClick={() => {
+                      setFiltroAberto(false);
+                      filtrarPorData("");
+                    }}
+                  >
+                    Limpar
+                  </Botao>
+                </>
+              ) : (
+                <Botao tamanho="pequeno" variante="secundario" onClick={() => setFiltroAberto(true)}>
+                  📅 Filtrar por data
+                </Botao>
+              )
+            }
+          >
+            {recentes.length === 0 ? (
+              <p className="py-4 text-center text-sm text-texto-suave">
+                {dataFiltro
+                  ? `Nenhum agendamento encerrado em ${dataCurta(dataFiltro)}.`
+                  : "Escolha uma data para procurar."}
+              </p>
+            ) : (
+              <ul className="divide-y divide-borda text-sm">
+                {recentes.map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-1 py-1.5">
+                    <span>
+                      <span className="font-mono text-xs font-bold">{a.protocolo}</span>{" "}
+                      <span className="text-texto-2">
+                        {dataCurta(a.data)} {horaCurta(a.hora)}
+                      </span>
+                    </span>
+                    <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${CLASSE_STATUS[a.status]}`}>
+                      {a.status === "CANCELADO" && a.motivo_cancelamento
+                        ? a.motivo_cancelamento === "NAO COMPARECEU"
+                          ? "CANCELADO — SEM CHECK-IN NO HORÁRIO"
+                          : `CANCELADO — ${a.motivo_cancelamento}`
+                        : ROTULO_STATUS[a.status].toUpperCase()}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Cartao>
+        ) : null}
       </div>
 
       <Confirmacao

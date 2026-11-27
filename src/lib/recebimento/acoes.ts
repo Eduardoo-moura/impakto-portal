@@ -104,6 +104,26 @@ export async function consultarHorarios(
   return { ok: true, dados: (slots ?? []) as SlotRecebimentoDb[] };
 }
 
+/**
+ * Quantos agendamentos do veiculo ainda cabem no dia pelo portal, somando
+ * todos os fornecedores (0031). `null` = veiculo sem limite diario.
+ */
+export async function consultarRestantesPortal(
+  data: string,
+  tipoVeiculoId: number,
+): Promise<Resultado<number | null>> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !tipoVeiculoId) {
+    return { ok: false, erro: "Selecione o tipo de veículo e a data." };
+  }
+  const supabase = await supabaseServidor();
+  const { data: restantes, error } = await supabase.rpc("recebimento_restantes_portal", {
+    p_data: data,
+    p_tipo_veiculo_id: tipoVeiculoId,
+  });
+  if (error) return { ok: false, erro: mensagem(error, "Não foi possível consultar o limite do dia.") };
+  return { ok: true, dados: restantes ?? null };
+}
+
 export interface DadosRecebimento {
   /** So no manual: fornecedor achado pelo CNPJ no cadastro do ERP. */
   fornecedorId?: number | null;
@@ -401,6 +421,10 @@ export interface DadosTipoVeiculo {
   ajudantes: number;
   ativo: boolean;
   ordem: number;
+  /** Nulo = sem limite diario no portal. */
+  limiteDiarioPortal: number | null;
+  /** "HH:MM" cheio; nulo = toda a grade no portal. */
+  horaPortal: string | null;
 }
 
 export async function salvarTipoVeiculo(t: DadosTipoVeiculo): Promise<Resultado> {
@@ -415,6 +439,13 @@ export async function salvarTipoVeiculo(t: DadosTipoVeiculo): Promise<Resultado>
   if (!Number.isInteger(t.ajudantes) || t.ajudantes < 0) {
     return { ok: false, erro: "Informe a quantidade de ajudantes." };
   }
+  if (t.limiteDiarioPortal !== null && (!Number.isInteger(t.limiteDiarioPortal) || t.limiteDiarioPortal < 1)) {
+    return { ok: false, erro: "O limite por dia no portal precisa ser 1 ou mais (em branco = sem limite)." };
+  }
+  // a grade e de hora em hora: horario quebrado nunca seria oferecido
+  if (t.horaPortal !== null && !/^([01]\d|2[0-3]):00$/.test(t.horaPortal)) {
+    return { ok: false, erro: "O horário fixo no portal precisa ser uma hora cheia (ex.: 09:00)." };
+  }
 
   const supabase = await supabaseServidor();
   const linha = {
@@ -423,6 +454,8 @@ export async function salvarTipoVeiculo(t: DadosTipoVeiculo): Promise<Resultado>
     ajudantes: t.ajudantes,
     ativo: t.ativo,
     ordem: t.ordem,
+    limite_diario_portal: t.limiteDiarioPortal,
+    hora_portal: t.horaPortal,
   };
   const { error } = t.id
     ? await supabase.from("recebimento_tipo_veiculo").update(linha).eq("id", t.id)
@@ -459,6 +492,24 @@ export async function adicionarBloqueio(data: string, motivo: string): Promise<R
   revalidatePath("/recebimento/configuracoes");
   revalidatePath("/agendamento/configuracoes");
   return { ok: true };
+}
+
+/**
+ * Exclui o tipo de veiculo (0032). O banco recusa se ha entrega em andamento;
+ * os agendamentos antigos ficam com o nome congelado em `veiculo`.
+ */
+export async function excluirTipoVeiculo(id: number): Promise<Resultado<{ nome: string; historico: number }>> {
+  const { permitido } = await exigirAdminRecebimento();
+  if (!permitido) return { ok: false, erro: SEM_PERMISSAO };
+  if (!Number.isInteger(id) || id < 1) return { ok: false, erro: "Veículo inválido." };
+
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.rpc("recebimento_excluir_tipo_veiculo", { p_id: id });
+  if (error) return { ok: false, erro: mensagem(error, "Não foi possível excluir o veículo.") };
+
+  revalidatePath("/recebimento/configuracoes");
+  revalidatePath("/agendamento/configuracoes");
+  return { ok: true, dados: data as { nome: string; historico: number } };
 }
 
 export async function removerBloqueio(data: string): Promise<Resultado> {

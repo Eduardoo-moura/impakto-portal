@@ -29,11 +29,17 @@
 --   24) 20261023002400_visita_entrada_movimento.sql
 --   25) 20261023002500_excluir_visita.sql
 --   26) 20261027002600_excluir_acesso_cancela_visita.sql
+--   27) 20261028002700_fornecedores_filtros.sql
+--   28) 20261030002800_recebimento_checkin_portaria.sql
+--   29) 20261030002900_recebimento_conclui_saida_portaria.sql
+--   30) 20261104003000_recebimento_limite_veiculo_portal.sql
+--   31) 20261104003100_recebimento_restantes_portal.sql
+--   32) 20261104003200_recebimento_excluir_tipo_veiculo.sql
 -- ############################################################################
 
 
 
--- ==================== ARQUIVO 1/26: 20260902000100_core.sql ====================
+-- ==================== ARQUIVO 1/32: 20260902000100_core.sql ====================
 
 -- ============================================================================
 -- 0001 - NUCLEO: departamentos, perfis, vinculo usuario x departamento
@@ -247,7 +253,7 @@ create policy user_departments_admin on public.user_departments
     using (public.is_platform_admin()) with check (public.is_platform_admin());
 
 
--- ==================== ARQUIVO 2/26: 20260902000200_portaria_schema.sql ====================
+-- ==================== ARQUIVO 2/32: 20260902000200_portaria_schema.sql ====================
 
 -- ============================================================================
 -- 0002 - MODULO PORTARIA (esquema)
@@ -472,7 +478,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 3/26: 20260902000300_portaria_functions.sql ====================
+-- ==================== ARQUIVO 3/32: 20260902000300_portaria_functions.sql ====================
 
 -- ============================================================================
 -- 0003 - MODULO PORTARIA (regras de negocio no banco)
@@ -1075,7 +1081,7 @@ returns jsonb language sql stable as $fn$
 $fn$;
 
 
--- ==================== ARQUIVO 4/26: 20260902000400_portaria_rls.sql ====================
+-- ==================== ARQUIVO 4/32: 20260902000400_portaria_rls.sql ====================
 
 -- ============================================================================
 -- 0004 - MODULO PORTARIA (RLS e privilegios)
@@ -1184,7 +1190,7 @@ revoke all on public.portaria_pessoa   from anon;
 revoke all on public.portaria_mercadoria from anon;
 
 
--- ==================== ARQUIVO 5/26: 20260902000500_seed.sql ====================
+-- ==================== ARQUIVO 5/32: 20260902000500_seed.sql ====================
 
 -- ============================================================================
 -- 0005 - SEED: departamentos e tipos de veiculo
@@ -1237,7 +1243,7 @@ select v.alias, t.id
 on conflict (alias) do nothing;
 
 
--- ==================== ARQUIVO 6/26: 20260902000600_api_chaves.sql ====================
+-- ==================== ARQUIVO 6/32: 20260902000600_api_chaves.sql ====================
 
 -- ============================================================================
 -- 0006 - CHAVES DE API
@@ -1379,7 +1385,7 @@ $fn$;
 revoke execute on function public.api_chave_autenticar(text, text, int) from anon, authenticated;
 
 
--- ==================== ARQUIVO 7/26: 20260903000700_agendamento.sql ====================
+-- ==================== ARQUIVO 7/32: 20260903000700_agendamento.sql ====================
 
 -- ============================================================================
 -- 0007 - AGENDAMENTO DE VISITAS
@@ -1650,7 +1656,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 8/26: 20260903000800_mercadoria_fotos.sql ====================
+-- ==================== ARQUIVO 8/32: 20260903000800_mercadoria_fotos.sql ====================
 
 -- ============================================================================
 -- 0008 - FOTO DA MERCADORIA
@@ -1749,7 +1755,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 9/26: 20260903000900_foto_remocao.sql ====================
+-- ==================== ARQUIVO 9/32: 20260903000900_foto_remocao.sql ====================
 
 -- ============================================================================
 -- 0009 - REMOVER FOTO: de nivel 1 para qualquer porteiro, sempre auditado
@@ -1776,7 +1782,7 @@ create policy "portaria fotos exclusao" on storage.objects
     using (bucket_id = 'portaria-fotos' and public.has_department('portaria'));
 
 
--- ==================== ARQUIVO 10/26: 20260903001000_corrige_gatilho_agendamento.sql ====================
+-- ==================== ARQUIVO 10/32: 20260903001000_corrige_gatilho_agendamento.sql ====================
 
 -- ============================================================================
 -- 0010 - CORRIGE O GATILHO DE atualizado_em DA AGENDA
@@ -1810,7 +1816,7 @@ create trigger trg_agendamento_atualizado
     for each row execute function public.touch_atualizado_em();
 
 
--- ==================== ARQUIVO 11/26: 20260904001100_agendamento_entrada_direta.sql ====================
+-- ==================== ARQUIVO 11/32: 20260904001100_agendamento_entrada_direta.sql ====================
 
 -- ============================================================================
 -- 0011 - ENTRADA DIRETA A PARTIR DA AGENDA
@@ -1897,7 +1903,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 12/26: 20260904001200_saida_com_horario.sql ====================
+-- ==================== ARQUIVO 12/32: 20260904001200_saida_com_horario.sql ====================
 
 -- ============================================================================
 -- 0012 - SAIDA COM HORARIO INFORMADO
@@ -2010,7 +2016,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 13/26: 20260914001300_motorista_foto.sql ====================
+-- ==================== ARQUIVO 13/32: 20260914001300_motorista_foto.sql ====================
 
 -- ============================================================================
 -- 0013 - FOTO DO MOTORISTA
@@ -2176,7 +2182,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 14/26: 20260915001400_sugestoes.sql ====================
+-- ==================== ARQUIVO 14/32: 20260915001400_sugestoes.sql ====================
 
 -- ============================================================================
 -- 0014 - SUGESTOES DO PESSOAL
@@ -2295,7 +2301,7 @@ grant insert (modulo, pagina, texto) on public.sugestao to authenticated;
 grant update (situacao, resposta) on public.sugestao to authenticated;
 
 
--- ==================== ARQUIVO 15/26: 20260915001500_sugestao_exclusao.sql ====================
+-- ==================== ARQUIVO 15/32: 20260915001500_sugestao_exclusao.sql ====================
 
 -- ============================================================================
 -- 0015 - EXCLUIR SUGESTAO
@@ -2322,7 +2328,7 @@ create policy sugestao_delete on public.sugestao
 grant delete on public.sugestao to authenticated;
 
 
--- ==================== ARQUIVO 16/26: 20260916001600_resumo_dentro_hoje.sql ====================
+-- ==================== ARQUIVO 16/32: 20260916001600_resumo_dentro_hoje.sql ====================
 
 -- ============================================================================
 -- 0016 - "DENTRO AGORA" PASSA A CONTAR SO O DIA DE HOJE
@@ -2356,7 +2362,7 @@ returns jsonb language sql stable as $fn$
 $fn$;
 
 
--- ==================== ARQUIVO 17/26: 20260916001700_excluir_acesso.sql ====================
+-- ==================== ARQUIVO 17/32: 20260916001700_excluir_acesso.sql ====================
 
 -- ============================================================================
 -- 0017 - EXCLUIR REGISTRO DE MOVIMENTO (SO ADMINISTRADOR)
@@ -2437,7 +2443,7 @@ revoke execute on function public.portaria_excluir_acesso(bigint, text) from pub
 grant execute on function public.portaria_excluir_acesso(bigint, text) to authenticated;
 
 
--- ==================== ARQUIVO 18/26: 20260916001800_mercadoria_recebido_por.sql ====================
+-- ==================== ARQUIVO 18/32: 20260916001800_mercadoria_recebido_por.sql ====================
 
 -- ============================================================================
 -- 0018 - MERCADORIA: "RECEBIDO POR" DIGITADO PELO PORTEIRO
@@ -2493,7 +2499,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 19/26: 20260916001900_rls_desempenho.sql ====================
+-- ==================== ARQUIVO 19/32: 20260916001900_rls_desempenho.sql ====================
 
 -- ============================================================================
 -- 0019 - RLS: AVALIAR A PERMISSAO UMA VEZ POR CONSULTA, NAO UMA VEZ POR LINHA
@@ -2580,7 +2586,7 @@ end;
 $do$;
 
 
--- ==================== ARQUIVO 20/26: 20261002002000_retirar_foto_motorista.sql ====================
+-- ==================== ARQUIVO 20/32: 20261002002000_retirar_foto_motorista.sql ====================
 
 -- ============================================================================
 -- 0020 - RETIRAR A FOTO DO CADASTRO DO MOTORISTA
@@ -2690,7 +2696,7 @@ revoke execute on function public.portaria_pessoa_foto_retirar(bigint) from publ
 grant execute on function public.portaria_pessoa_foto_retirar(bigint) to authenticated;
 
 
--- ==================== ARQUIVO 21/26: 20261023002100_recebimento.sql ====================
+-- ==================== ARQUIVO 21/32: 20261023002100_recebimento.sql ====================
 
 -- ============================================================================
 -- 0021 - RECEBIMENTO DE MERCADORIAS (modulo Recebimento)
@@ -3776,7 +3782,7 @@ insert into public.departments (slug, name, description, icone, ordem, active) v
 on conflict (slug) do nothing;
 
 
--- ==================== ARQUIVO 22/26: 20261023002200_agendamento_entrega.sql ====================
+-- ==================== ARQUIVO 22/32: 20261023002200_agendamento_entrega.sql ====================
 
 -- ============================================================================
 -- 0022 - AGENDAMENTO TAMBEM AGENDA ENTREGA
@@ -4072,7 +4078,7 @@ create policy recebimento_agendamento_select on public.recebimento_agendamento
     );
 
 
--- ==================== ARQUIVO 23/26: 20261023002300_agendamento_painel.sql ====================
+-- ==================== ARQUIVO 23/32: 20261023002300_agendamento_painel.sql ====================
 
 -- ============================================================================
 -- 0023 - MODULO AGENDAMENTO = PAINEL ADMINISTRATIVO DO PROTOTIPO
@@ -4715,7 +4721,7 @@ grant execute on function public.agendamento_visita_entrada(bigint, text, text, 
 grant execute on function public.agendamento_visita_saida(bigint, boolean) to authenticated;
 
 
--- ==================== ARQUIVO 24/26: 20261023002400_visita_entrada_movimento.sql ====================
+-- ==================== ARQUIVO 24/32: 20261023002400_visita_entrada_movimento.sql ====================
 
 -- ============================================================================
 -- 0024 - CONFIRMAR A ENTRADA DA VISITA JA LANCA NO MOVIMENTO
@@ -4867,7 +4873,7 @@ end;
 $fn$;
 
 
--- ==================== ARQUIVO 25/26: 20261023002500_excluir_visita.sql ====================
+-- ==================== ARQUIVO 25/32: 20261023002500_excluir_visita.sql ====================
 
 -- ============================================================================
 -- 0025 - EXCLUIR A VISITA NA AGENDA EXCLUI A ENTRADA NO MOVIMENTO
@@ -4980,7 +4986,7 @@ grant execute on function public.agendamento_excluir_visita(bigint, text) to aut
 
 
 
--- ==================== ARQUIVO 26/26: 20261027002600_excluir_acesso_cancela_visita.sql ====================
+-- ==================== ARQUIVO 26/32: 20261027002600_excluir_acesso_cancela_visita.sql ====================
 
 -- ============================================================================
 -- 0026 - EXCLUIR A ENTRADA NO MOVIMENTO EXCLUI A VISITA NA AGENDA
@@ -5079,3 +5085,934 @@ $fn$;
 
 revoke execute on function public.portaria_excluir_acesso(bigint, text) from public, anon;
 grant execute on function public.portaria_excluir_acesso(bigint, text) to authenticated;
+
+
+-- ==================== ARQUIVO 27/32: 20261028002700_fornecedores_filtros.sql ====================
+
+-- ============================================================================
+-- 0027 - FILTROS PERSONALIZADOS NA PESQUISA DE FORNECEDORES
+--
+-- Pedido: pesquisar a base de fornecedores (Recebimento, Agendamento e
+-- Administracao) por mais do que o texto livre e as abas de acesso. A busca
+-- e paginada no banco, entao os filtros tambem precisam ser: filtrar so a
+-- pagina que chegou na tela esconderia fornecedores das outras paginas.
+--
+-- recebimento_fornecedores ganha, todos opcionais (null = sem filtro):
+--   p_uf, p_ramo, p_situacao  - igualdade com o que veio do ERP;
+--   p_cidade                  - parte do nome;
+--   p_email                   - COM / SEM e-mail de contato;
+--   p_uso                     - NUNCA entrou no portal, entrou nos ultimos
+--                               7D / 30D, ou PARADO30 (ultimo acesso ha mais
+--                               de 30 dias);
+--   p_ordem                   - NOME (padrao), CODIGO, CIDADE, ULTIMO_ACESSO,
+--                               ENVIO.
+-- p_filtro aceita tambem DESATIVADOS (tem acesso, mas desligado).
+--
+-- A assinatura antiga e removida antes: com create or replace sobrariam duas
+-- funcoes de mesmo nome e a chamada por nome do PostgREST ficaria ambigua.
+-- Quem chama so com os quatro parametros antigos (o codigo ja em producao)
+-- continua funcionando, porque os novos tem default.
+--
+-- recebimento_fornecedores_opcoes devolve os valores distintos de UF, ramo e
+-- situacao para as listas da tela.
+-- ============================================================================
+
+drop function if exists public.recebimento_fornecedores(text, text, int, int);
+
+create or replace function public.recebimento_fornecedores(
+    p_busca    text default null,
+    p_filtro   text default 'TODOS',
+    p_limite   int  default 25,
+    p_offset   int  default 0,
+    p_uf       text default null,
+    p_cidade   text default null,
+    p_ramo     text default null,
+    p_situacao text default null,
+    p_email    text default null,
+    p_uso      text default null,
+    p_ordem    text default 'NOME'
+) returns table (
+    id                bigint,
+    codigo_erp        text,
+    razao_social      text,
+    nome_fantasia     text,
+    cnpj              text,
+    ie                text,
+    cidade            text,
+    uf                text,
+    ramo              text,
+    situacao_erp      text,
+    com_acesso        boolean,
+    acesso_ativo      boolean,
+    email_contato     text,
+    enviado_em        timestamptz,
+    enviado_por_login text,
+    ultimo_acesso_em  timestamptz,
+    total             bigint
+)
+language sql stable set search_path = public
+as $fn$
+    with termo as (
+        select nullif(btrim(coalesce(p_busca, '')), '') as t,
+               nullif(regexp_replace(coalesce(p_busca, ''), '\D', '', 'g'), '') as digitos,
+               nullif(upper(btrim(coalesce(p_uf, ''))), '') as uf,
+               nullif(btrim(coalesce(p_cidade, '')), '') as cidade,
+               nullif(upper(btrim(coalesce(p_ramo, ''))), '') as ramo,
+               nullif(upper(btrim(coalesce(p_situacao, ''))), '') as situacao,
+               upper(coalesce(p_email, '')) as email,
+               upper(coalesce(p_uso, '')) as uso,
+               upper(coalesce(p_ordem, 'NOME')) as ordem
+    )
+    select f.id, f.codigo_erp, f.razao_social, f.nome_fantasia, f.cnpj, f.ie,
+           f.cidade, f.uf, f.ramo, f.situacao_erp,
+           a.user_id is not null, coalesce(a.ativo, false), a.email_contato,
+           a.enviado_em, a.enviado_por_login, a.ultimo_acesso_em,
+           count(*) over ()
+      from public.recebimento_fornecedor f
+      left join public.recebimento_fornecedor_acesso a on a.fornecedor_id = f.id
+     cross join termo
+     where (termo.t is null
+            or f.razao_social ilike '%' || termo.t || '%'
+            or f.nome_fantasia ilike '%' || termo.t || '%'
+            or f.cidade ilike '%' || termo.t || '%'
+            or f.codigo_erp = termo.t
+            or (termo.digitos is not null and length(termo.digitos) >= 4
+                and f.cnpj like '%' || termo.digitos || '%'))
+       and case upper(coalesce(p_filtro, 'TODOS'))
+               when 'PENDENTES' then a.user_id is null
+               when 'COM_ACESSO' then a.user_id is not null
+               when 'DESATIVADOS' then a.user_id is not null and not a.ativo
+               else true
+           end
+       and (termo.uf is null or upper(f.uf) = termo.uf)
+       and (termo.cidade is null or f.cidade ilike '%' || termo.cidade || '%')
+       and (termo.ramo is null or upper(f.ramo) = termo.ramo)
+       and (termo.situacao is null or upper(f.situacao_erp) = termo.situacao)
+       and case termo.email
+               when 'COM' then coalesce(btrim(a.email_contato), '') <> ''
+               when 'SEM' then coalesce(btrim(a.email_contato), '') = ''
+               else true
+           end
+       and case termo.uso
+               when 'NUNCA' then a.user_id is not null and a.ultimo_acesso_em is null
+               when '7D' then a.ultimo_acesso_em >= now() - interval '7 days'
+               when '30D' then a.ultimo_acesso_em >= now() - interval '30 days'
+               when 'PARADO30' then a.ultimo_acesso_em < now() - interval '30 days'
+               else true
+           end
+     order by
+           -- codigo do ERP e numerico guardado como texto: sem o lpad, 10 vem antes de 9
+           case when termo.ordem = 'CODIGO' then lpad(f.codigo_erp, 20, '0') end,
+           case when termo.ordem = 'CIDADE' then f.cidade end nulls last,
+           case when termo.ordem = 'ULTIMO_ACESSO' then a.ultimo_acesso_em end desc nulls last,
+           case when termo.ordem = 'ENVIO' then a.enviado_em end desc nulls last,
+           f.razao_social
+     limit greatest(least(p_limite, 200), 1)
+    offset greatest(p_offset, 0);
+$fn$;
+
+create or replace function public.recebimento_fornecedores_opcoes()
+returns jsonb
+language sql stable set search_path = public
+as $fn$
+    select jsonb_build_object(
+        'ufs', coalesce((select jsonb_agg(distinct upper(f.uf) order by upper(f.uf))
+                           from public.recebimento_fornecedor f
+                          where nullif(btrim(f.uf), '') is not null), '[]'::jsonb),
+        'ramos', coalesce((select jsonb_agg(distinct upper(f.ramo) order by upper(f.ramo))
+                             from public.recebimento_fornecedor f
+                            where nullif(btrim(f.ramo), '') is not null), '[]'::jsonb),
+        'situacoes', coalesce((select jsonb_agg(distinct upper(f.situacao_erp) order by upper(f.situacao_erp))
+                                 from public.recebimento_fornecedor f
+                                where nullif(btrim(f.situacao_erp), '') is not null), '[]'::jsonb)
+    );
+$fn$;
+
+revoke execute on function public.recebimento_fornecedores(text, text, int, int, text, text, text, text, text, text, text) from public, anon;
+grant execute on function public.recebimento_fornecedores(text, text, int, int, text, text, text, text, text, text, text) to authenticated;
+revoke execute on function public.recebimento_fornecedores_opcoes() from public, anon;
+grant execute on function public.recebimento_fornecedores_opcoes() to authenticated;
+
+
+-- ==================== ARQUIVO 28/32: 20261030002800_recebimento_checkin_portaria.sql ====================
+
+-- ============================================================================
+-- 0028 - ENTRADA NA PORTARIA FAZ O CHECK-IN DO RECEBIMENTO PELA PLACA
+--
+-- Pedido: quando o veiculo da entrada na portaria, o cartao do recebimento
+-- tem de ir sozinho para "Aguardando no patio". Antes o porteiro registrava a
+-- entrada no modulo Portaria e depois repetia o check-in no quadro.
+--
+-- Gatilho em portaria_acesso, e nao uma linha a mais em
+-- portaria_registrar_entrada: toda entrada passa por ali, inclusive a que vem
+-- da agenda de visitas (agendamento_registrar_entrada).
+--
+-- Regra do casamento:
+--   * placa igual, comparada so por letras e numeros (a mascara da portaria
+--     e a digitacao do fornecedor nao precisam bater no hifen), e completa;
+--   * agendamento do mesmo dia da entrada, no fuso da portaria;
+--   * AGENDADO, ou o "nao compareceu" do dia (0023/D-03): o caminhao que chega
+--     depois da tolerancia chegou de fato, e o cartao volta para o patio;
+--   * mais de um no dia: o AGENDADO de horario mais proximo da entrada.
+--
+-- Operacao de apoio nao derruba a do portao (CLAUDE.md): qualquer erro aqui
+-- vira WARNING e a entrada segue gravada.
+--
+-- O acesso fica em recebimento_agendamento.acesso_id, como agendamento.acesso_id
+-- nas visitas. Excluir a entrada no Movimento (0017/0026) devolve a Agendado o
+-- cartao que ainda esta no patio; se a descarga ja comecou, o caminhao esta
+-- la de fato e so o vinculo e solto.
+-- ============================================================================
+
+alter table public.recebimento_agendamento
+    add column if not exists acesso_id bigint
+        references public.portaria_acesso(id) on delete set null;
+
+create index if not exists ix_recebimento_agendamento_acesso
+    on public.recebimento_agendamento (acesso_id) where acesso_id is not null;
+
+-- ---------------------------------------------------------------------------
+-- Entrada -> check-in
+-- ---------------------------------------------------------------------------
+create or replace function public.recebimento_checkin_pela_portaria()
+returns trigger
+language plpgsql security definer set search_path = public
+as $fn$
+declare
+    -- gatilho nao recebe o fuso da aplicacao; e o mesmo default das demais
+    -- funcoes do recebimento (NEXT_PUBLIC_FUSO_PORTARIA)
+    v_fuso  constant text := 'America/Sao_Paulo';
+    v_placa text := regexp_replace(upper(coalesce(new.placa_snapshot, '')), '[^A-Z0-9]', '', 'g');
+    v_dia   date;
+    v_hora  time;
+    v       record;
+begin
+    -- placa brasileira tem 7 caracteres (ABC1234 ou ABC1D23); "S/ PLACA" e
+    -- placa pela metade nao casam com nada
+    if length(v_placa) <> 7 or new.entrada_em is null then
+        return null;
+    end if;
+    v_dia  := (new.entrada_em at time zone v_fuso)::date;
+    v_hora := (new.entrada_em at time zone v_fuso)::time;
+
+    begin
+        select a.id, a.status, a.protocolo into v
+          from public.recebimento_agendamento a
+         where a.data = v_dia
+           and regexp_replace(upper(coalesce(a.placa, '')), '[^A-Z0-9]', '', 'g') = v_placa
+           and (a.status = 'AGENDADO'
+                or (a.status = 'CANCELADO' and a.motivo_cancelamento = 'NAO COMPARECEU'))
+         order by (a.status = 'AGENDADO') desc,
+                  abs(extract(epoch from (a.hora - v_hora)))
+         limit 1
+         for update;
+
+        if not found then
+            return null;
+        end if;
+
+        update public.recebimento_agendamento
+           set status              = 'PATIO',
+               chegada_em          = new.entrada_em,
+               acesso_id           = new.id,
+               motivo_cancelamento = null,
+               cancelado_em        = null,
+               cancelado_por_login = null
+         where id = v.id;
+
+        insert into public.recebimento_evento
+            (agendamento_id, status_de, status_para, usuario_id, usuario_login, observacao)
+        values
+            (v.id, v.status, 'PATIO', new.usuario_entrada_id, new.usuario_entrada_login,
+             'CHECK-IN PELA ENTRADA NA PORTARIA (ACESSO ' || new.id || ', PLACA '
+                 || new.placa_snapshot || ')');
+    exception when others then
+        raise warning '[recebimento] check-in pela portaria falhou (acesso %): %', new.id, sqlerrm;
+    end;
+
+    return null;
+end;
+$fn$;
+
+drop trigger if exists trg_portaria_acesso_checkin_recebimento on public.portaria_acesso;
+create trigger trg_portaria_acesso_checkin_recebimento
+    after insert on public.portaria_acesso
+    for each row execute function public.recebimento_checkin_pela_portaria();
+
+-- ---------------------------------------------------------------------------
+-- Entrada excluida -> desfaz o check-in que ela fez
+--
+-- BEFORE DELETE: no AFTER, o "on delete set null" da FK ja teria apagado o
+-- vinculo e nao haveria como achar o cartao.
+-- ---------------------------------------------------------------------------
+create or replace function public.recebimento_desfazer_checkin_da_portaria()
+returns trigger
+language plpgsql security definer set search_path = public
+as $fn$
+declare
+    v_login text;
+    v       record;
+begin
+    begin
+        select p.login into v_login from public.profiles p where p.id = auth.uid();
+
+        for v in
+            update public.recebimento_agendamento
+               set status     = 'AGENDADO',
+                   chegada_em = null,
+                   acesso_id  = null
+             where acesso_id = old.id
+               and status = 'PATIO'
+            returning id
+        loop
+            insert into public.recebimento_evento
+                (agendamento_id, status_de, status_para, usuario_id, usuario_login, observacao)
+            values
+                (v.id, 'PATIO', 'AGENDADO', auth.uid(), v_login,
+                 'ENTRADA EXCLUIDA NA PORTARIA (ACESSO ' || old.id || ')');
+        end loop;
+
+        update public.recebimento_agendamento set acesso_id = null where acesso_id = old.id;
+    exception when others then
+        raise warning '[recebimento] desfazer check-in falhou (acesso %): %', old.id, sqlerrm;
+    end;
+
+    return old;
+end;
+$fn$;
+
+drop trigger if exists trg_portaria_acesso_desfaz_checkin on public.portaria_acesso;
+create trigger trg_portaria_acesso_desfaz_checkin
+    before delete on public.portaria_acesso
+    for each row execute function public.recebimento_desfazer_checkin_da_portaria();
+
+-- so os gatilhos chamam; ninguem executa direto
+revoke execute on function public.recebimento_checkin_pela_portaria() from public, anon, authenticated;
+revoke execute on function public.recebimento_desfazer_checkin_da_portaria() from public, anon, authenticated;
+
+
+-- ==================== ARQUIVO 29/32: 20261030002900_recebimento_conclui_saida_portaria.sql ====================
+
+-- ============================================================================
+-- 0029 - CONCLUIR NO RECEBIMENTO DA A SAIDA NA PORTARIA
+--
+-- Pedido: assim que a entrega e concluida no quadro do recebimento, a saida do
+-- veiculo tem de ficar registrada na portaria. O caminho inverso da 0028 (a
+-- entrada na portaria faz o check-in).
+--
+-- Qual acesso: o que fez o check-in (recebimento_agendamento.acesso_id, 0028).
+-- Cartao sem vinculo - check-in feito a mao no quadro - procura a entrada
+-- ainda aberta da mesma placa (placa completa, so letras e numeros), desde a
+-- vespera do dia agendado: o caminhao que dormiu no patio tambem sai. Achou,
+-- o vinculo e gravado.
+--
+-- A saida e gravada aqui, e nao por portaria_registrar_saida: aquela roda com
+-- a permissao de quem chama (RLS da portaria), e quem conclui e a equipe do
+-- recebimento, que nao precisa ter o setor Portaria. A auditoria e a mesma:
+-- portaria_log com "SAIDA REGISTRADA" e o motivo no detalhe. Acesso que ja tem
+-- saida nao e tocado.
+--
+-- Voltar o cartao de Concluido (o recebimento pode, D-08) desfaz a saida se
+-- ela foi esta: saida_em igual ao concluido_em antigo. Saida dada pelo
+-- porteiro fica como esta.
+--
+-- Falha aqui vira WARNING e o cartao conclui do mesmo jeito: o porteiro ainda
+-- da a saida pelo botao.
+-- ============================================================================
+
+create or replace function public.recebimento_saida_na_portaria()
+returns trigger
+language plpgsql security definer set search_path = public
+as $fn$
+declare
+    v_fuso   constant text := 'America/Sao_Paulo';
+    v_placa  text := regexp_replace(upper(coalesce(new.placa, '')), '[^A-Z0-9]', '', 'g');
+    v_login  text;
+    v_acesso public.portaria_acesso%rowtype;
+begin
+    begin
+        select p.login into v_login from public.profiles p where p.id = auth.uid();
+
+        -- concluiu: da a saida -------------------------------------------------
+        if new.status = 'CONCLUIDO' then
+            if new.acesso_id is not null then
+                select * into v_acesso from public.portaria_acesso
+                 where id = new.acesso_id and saida_em is null
+                 for update;
+            elsif length(v_placa) = 7 then
+                select * into v_acesso from public.portaria_acesso a
+                 where a.saida_em is null
+                   and regexp_replace(upper(coalesce(a.placa_snapshot, '')), '[^A-Z0-9]', '', 'g') = v_placa
+                   and a.entrada_em >= ((new.data - 1)::timestamp at time zone v_fuso)
+                   and a.entrada_em <= coalesce(new.concluido_em, now())
+                 order by a.entrada_em desc
+                 limit 1
+                 for update;
+            end if;
+
+            if v_acesso.id is null then
+                return null;
+            end if;
+
+            update public.portaria_acesso
+               set saida_em            = greatest(coalesce(new.concluido_em, now()), v_acesso.entrada_em),
+                   usuario_saida_id    = auth.uid(),
+                   usuario_saida_login = v_login
+             where id = v_acesso.id;
+
+            if new.acesso_id is null then
+                update public.recebimento_agendamento set acesso_id = v_acesso.id where id = new.id;
+            end if;
+
+            perform public.portaria_log(
+                'VEICULO', 'SAIDA REGISTRADA',
+                coalesce(nullif(v_acesso.placa_snapshot, ''), '(sem placa)'),
+                v_acesso.nome_snapshot || ' | entrega concluida no recebimento (' || new.protocolo || ')',
+                jsonb_build_object('acesso_id', v_acesso.id, 'recebimento_id', new.id,
+                                   'protocolo', new.protocolo, 'automatica', true));
+
+        -- voltou de Concluido: desfaz a saida que a conclusao deu ----------------
+        elsif old.status = 'CONCLUIDO' and new.acesso_id is not null and old.concluido_em is not null then
+            select * into v_acesso from public.portaria_acesso
+             where id = new.acesso_id
+               and saida_em is not null
+               -- o mesmo valor que a conclusao gravou (o greatest acima)
+               and saida_em = greatest(old.concluido_em, entrada_em)
+             for update;
+
+            if v_acesso.id is null then
+                return null;
+            end if;
+
+            update public.portaria_acesso
+               set saida_em            = null,
+                   usuario_saida_id    = null,
+                   usuario_saida_login = null
+             where id = v_acesso.id;
+
+            perform public.portaria_log(
+                'VEICULO', 'SAIDA DESFEITA',
+                coalesce(nullif(v_acesso.placa_snapshot, ''), '(sem placa)'),
+                v_acesso.nome_snapshot || ' | entrega ' || new.protocolo
+                    || ' voltou de Concluido no recebimento | saida anterior: '
+                    || to_char(v_acesso.saida_em at time zone v_fuso, 'DD/MM/YYYY HH24:MI:SS'),
+                jsonb_build_object('acesso_id', v_acesso.id, 'recebimento_id', new.id,
+                                   'protocolo', new.protocolo, 'saida_anterior', v_acesso.saida_em,
+                                   'automatica', true));
+        end if;
+    exception when others then
+        raise warning '[recebimento] saida na portaria falhou (agendamento %): %', new.id, sqlerrm;
+    end;
+
+    return null;
+end;
+$fn$;
+
+drop trigger if exists trg_recebimento_saida_portaria on public.recebimento_agendamento;
+create trigger trg_recebimento_saida_portaria
+    after update of status on public.recebimento_agendamento
+    for each row
+    when (new.status is distinct from old.status
+          and (new.status = 'CONCLUIDO' or old.status = 'CONCLUIDO'))
+    execute function public.recebimento_saida_na_portaria();
+
+-- so o gatilho chama; ninguem executa direto
+revoke execute on function public.recebimento_saida_na_portaria() from public, anon, authenticated;
+
+
+
+-- ==================== ARQUIVO 30/32: 20261104003000_recebimento_limite_veiculo_portal.sql ====================
+
+-- ============================================================================
+-- 0030 - LIMITE DIARIO E HORARIO FIXO POR VEICULO NO PORTAL DO FORNECEDOR
+--
+-- Pedido: no portal do fornecedor, no maximo 3 carretas por dia, e carreta so
+-- as 09:00. Em vez de amarrar ao nome "CARRETA", a regra vira parametro do
+-- tipo de veiculo, como a duracao e os ajudantes (configuravel na tela):
+--
+--   limite_diario_portal - quantos agendamentos desse veiculo cabem no dia
+--                          (nulo = sem limite);
+--   hora_portal          - unico horario oferecido a esse veiculo
+--                          (nulo = toda a grade).
+--
+-- So o portal obedece (origem PORTAL). O agendamento manual da casa continua
+-- livre - e quem decide encaixar uma carreta a mais. Mas o manual CONTA no
+-- limite: o limite e de carretas no dia, nao de carretas vindas do portal.
+-- Cancelado nao conta; concluido conta (o limite e diario, nao simultaneo).
+--
+-- Reescreve recebimento_slots e recebimento_criar a partir da versao da 0023.
+-- A trava por data de recebimento_criar (D-06) ja cobre a contagem: dois
+-- fornecedores nao levam a mesma ultima carreta do dia.
+-- Ver docs/DECISOES.md secao 26.
+-- ============================================================================
+
+-- ---------------------------------------------------------------------------
+-- Colunas. A carga da CARRETA so acontece quando a coluna nasce: reaplicar o
+-- script nao desfaz o que o administrador mudou na tela.
+-- ---------------------------------------------------------------------------
+do $do$
+begin
+    if not exists (
+        select 1 from information_schema.columns
+         where table_schema = 'public'
+           and table_name = 'recebimento_tipo_veiculo'
+           and column_name = 'limite_diario_portal'
+    ) then
+        alter table public.recebimento_tipo_veiculo
+            add column limite_diario_portal int,
+            add column hora_portal time;
+
+        update public.recebimento_tipo_veiculo
+           set limite_diario_portal = 3,
+               hora_portal          = '09:00'
+         where nome = 'CARRETA';
+    end if;
+end;
+$do$;
+
+alter table public.recebimento_tipo_veiculo
+    drop constraint if exists ck_recebimento_tipo_limite_portal;
+alter table public.recebimento_tipo_veiculo
+    add constraint ck_recebimento_tipo_limite_portal
+    check (limite_diario_portal is null or limite_diario_portal > 0);
+
+-- a grade e de hora em hora: um horario quebrado nunca bateria com um slot
+alter table public.recebimento_tipo_veiculo
+    drop constraint if exists ck_recebimento_tipo_hora_portal;
+alter table public.recebimento_tipo_veiculo
+    add constraint ck_recebimento_tipo_hora_portal
+    check (hora_portal is null
+           or (extract(minute from hora_portal) = 0 and extract(second from hora_portal) = 0));
+
+comment on column public.recebimento_tipo_veiculo.limite_diario_portal is
+    'Maximo de agendamentos desse veiculo por dia aceito pelo portal (conta tambem os manuais). Nulo = sem limite.';
+comment on column public.recebimento_tipo_veiculo.hora_portal is
+    'Unico horario oferecido a esse veiculo no portal. Nulo = toda a grade.';
+
+-- ---------------------------------------------------------------------------
+-- Grade. No portal: o veiculo com horario fixo so ve esse horario, e o dia
+-- que ja tem o limite de agendamentos desse veiculo aparece como LIMITE.
+-- ---------------------------------------------------------------------------
+create or replace function public.recebimento_slots(
+    p_data            date,
+    p_tipo_veiculo_id smallint,
+    p_portal          boolean default true,
+    p_fuso            text default 'America/Sao_Paulo'
+) returns table (hora time, disponivel boolean, motivo text)
+language plpgsql stable security definer set search_path = public
+as $fn$
+declare
+    c        public.recebimento_config%rowtype;
+    v_tipo   public.recebimento_tipo_veiculo%rowtype;
+    v_minimo timestamp;
+    v_h      int;
+    v_slot   time;
+    v_motivo text;
+    v_no_dia int := 0;
+begin
+    if public.recebimento_fornecedor_atual() is null
+       and not public.recebimento_operador()
+       and not public.has_department('portaria')
+       and not public.has_department('agendamento') then
+        raise exception 'Sem permissão para consultar a agenda da doca'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    select * into c from public.recebimento_config where id = 1;
+    select * into v_tipo
+      from public.recebimento_tipo_veiculo t
+     where t.id = p_tipo_veiculo_id and t.ativo;
+    if not found then
+        raise exception 'Selecione o tipo de veículo' using errcode = 'check_violation';
+    end if;
+
+    -- uma contagem so por chamada: o limite e do dia, igual para todo slot
+    if p_portal and v_tipo.limite_diario_portal is not null then
+        select count(*) into v_no_dia
+          from public.recebimento_agendamento a
+         where a.data = p_data
+           and a.tipo_veiculo_id = v_tipo.id
+           and a.status <> 'CANCELADO';
+    end if;
+
+    v_minimo := (now() at time zone p_fuso)
+              + make_interval(hours => case when p_portal then c.antecedencia_horas else 0 end);
+
+    for v_h in ceil(extract(epoch from c.horario_abertura) / 3600)::int
+            .. floor(extract(epoch from c.horario_fechamento) / 3600)::int - 1
+    loop
+        v_slot := make_time(v_h, 0, 0);
+
+        if c.pausa_inicio is not null and c.pausa_fim is not null
+           and v_slot >= c.pausa_inicio and v_slot < c.pausa_fim then
+            continue;
+        end if;
+
+        -- horario fixo do veiculo: os outros nem aparecem para o fornecedor
+        if p_portal and v_tipo.hora_portal is not null and v_slot <> v_tipo.hora_portal then
+            continue;
+        end if;
+
+        v_motivo := null;
+        if not (extract(isodow from p_data)::smallint = any (c.dias_uteis)) then
+            v_motivo := 'FECHADO';
+        elsif exists (select 1 from public.recebimento_bloqueio b where b.data = p_data) then
+            v_motivo := 'BLOQUEADO';
+        elsif (p_data + v_slot) < v_minimo then
+            v_motivo := case when p_portal then 'ANTECEDENCIA' else 'PASSADO' end;
+        elsif p_portal and v_tipo.limite_diario_portal is not null
+              and v_no_dia >= v_tipo.limite_diario_portal then
+            v_motivo := 'LIMITE';
+        elsif not public.recebimento_tem_vaga(p_data, v_slot, v_tipo.duracao_min) then
+            v_motivo := 'LOTADO';
+        end if;
+
+        hora       := v_slot;
+        disponivel := v_motivo is null;
+        motivo     := v_motivo;
+        return next;
+    end loop;
+end;
+$fn$;
+
+-- ---------------------------------------------------------------------------
+-- Criar. Igual a 0023, mais o horario fixo e o limite do dia no portal.
+-- ---------------------------------------------------------------------------
+create or replace function public.recebimento_criar(
+    p_dados jsonb,
+    p_fuso  text default 'America/Sao_Paulo'
+) returns jsonb
+language plpgsql security definer set search_path = public
+as $fn$
+declare
+    c               public.recebimento_config%rowtype;
+    v_tipo          public.recebimento_tipo_veiculo%rowtype;
+    v_forn          public.recebimento_fornecedor%rowtype;
+    v_fornecedor_id bigint := public.recebimento_fornecedor_atual();
+    v_origem        text;
+    v_agora         timestamp := now() at time zone p_fuso;
+    v_data          date;
+    v_hora          time;
+    v_volumes       int;
+    v_ja_chegou     boolean := coalesce((p_dados ->> 'ja_chegou')::boolean, false);
+    v_carro_proprio boolean := coalesce((p_dados ->> 'carro_proprio')::boolean, false);
+    v_nome          text;
+    v_transp        text;
+    v_transp_cnpj   text;
+    v_motorista     text;
+    v_telefone      text;
+    v_placa         text;
+    v_pedido        text;
+    v_nf            text;
+    v_ajudantes     int;
+    v_status        text := 'AGENDADO';
+    v_slot          record;
+    v_protocolo     text;
+    v_tentativa     int := 0;
+    v_id            bigint;
+    v_login         text := public.recebimento_login_atual();
+begin
+    if v_fornecedor_id is not null then
+        v_origem := 'PORTAL';
+        select * into v_forn from public.recebimento_fornecedor where id = v_fornecedor_id;
+    elsif public.recebimento_operador() or public.has_department('portaria')
+          or public.has_department('agendamento') then
+        v_origem := 'MANUAL';
+        if nullif(p_dados ->> 'fornecedor_id', '') is not null then
+            select * into v_forn
+              from public.recebimento_fornecedor
+             where id = (p_dados ->> 'fornecedor_id')::bigint;
+        end if;
+    else
+        raise exception 'Sem permissão para agendar recebimento'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    select * into c from public.recebimento_config where id = 1;
+
+    select * into v_tipo
+      from public.recebimento_tipo_veiculo
+     where id = nullif(p_dados ->> 'tipo_veiculo_id', '')::smallint and ativo;
+    if not found then
+        raise exception 'Selecione o tipo de veículo para continuar.' using errcode = 'check_violation';
+    end if;
+
+    v_volumes := nullif(p_dados ->> 'volumes', '')::int;
+    if v_volumes is null or v_volumes < 1 then
+        raise exception 'Informe a quantidade de volumes.' using errcode = 'check_violation';
+    end if;
+
+    v_nome        := coalesce(v_forn.razao_social,
+                              nullif(upper(btrim(coalesce(p_dados ->> 'fornecedor_nome', ''))), ''));
+    v_transp      := nullif(upper(btrim(coalesce(p_dados ->> 'transportadora_nome', ''))), '');
+    v_transp_cnpj := nullif(regexp_replace(coalesce(p_dados ->> 'transportadora_cnpj', ''), '\D', '', 'g'), '');
+    v_motorista   := nullif(upper(btrim(coalesce(p_dados ->> 'motorista_nome', ''))), '');
+    v_telefone    := nullif(btrim(coalesce(p_dados ->> 'motorista_telefone', '')), '');
+    v_placa       := nullif(upper(btrim(coalesce(p_dados ->> 'placa', ''))), '');
+    v_pedido      := nullif(upper(btrim(coalesce(p_dados ->> 'numero_pedido', ''))), '');
+    v_nf          := nullif(upper(btrim(coalesce(p_dados ->> 'nota_fiscal', ''))), '');
+
+    if v_nome is null then
+        raise exception 'Informe a empresa (fornecedor).' using errcode = 'check_violation';
+    end if;
+
+    -- 6.10: carro proprio dispensa e limpa a transportadora
+    if v_carro_proprio then
+        v_transp := null;
+        v_transp_cnpj := null;
+    elsif v_transp is null then
+        raise exception 'Informe a transportadora ou marque carro próprio.'
+            using errcode = 'check_violation';
+    end if;
+
+    -- 9.2: no portal tudo e obrigatorio; no manual so o essencial (9.3)
+    if v_origem = 'PORTAL' then
+        if not v_carro_proprio and v_transp_cnpj is null then
+            raise exception 'Informe o CNPJ da transportadora.' using errcode = 'check_violation';
+        end if;
+        if v_motorista is null or v_telefone is null then
+            raise exception 'Informe o motorista e o telefone.' using errcode = 'check_violation';
+        end if;
+        if v_placa is null then
+            raise exception 'Informe a placa do veículo.' using errcode = 'check_violation';
+        end if;
+        if v_pedido is null or v_nf is null then
+            raise exception 'Informe o número do pedido e a nota fiscal.'
+                using errcode = 'check_violation';
+        end if;
+        if not coalesce((p_dados ->> 'aceite')::boolean, false) then
+            raise exception 'Confirme os itens de segurança e pontualidade para prosseguir.'
+                using errcode = 'check_violation';
+        end if;
+    end if;
+
+    if v_origem = 'MANUAL' and v_ja_chegou then
+        v_data   := v_agora::date;
+        v_hora   := make_time(extract(hour from v_agora)::int, 0, 0);
+        v_status := 'PATIO';
+    else
+        v_data := nullif(p_dados ->> 'data', '')::date;
+        v_hora := nullif(p_dados ->> 'hora', '')::time;
+        if v_data is null or v_hora is null then
+            raise exception 'Selecione uma data e um horário disponível.'
+                using errcode = 'check_violation';
+        end if;
+
+        -- antes da grade: sem isto o fornecedor leria "fora da grade", que
+        -- nao explica nada
+        if v_origem = 'PORTAL' and v_tipo.hora_portal is not null
+           and v_hora <> v_tipo.hora_portal then
+            raise exception 'Pelo portal, % só pode ser agendada no horário das %.',
+                v_tipo.nome, to_char(v_tipo.hora_portal, 'HH24:MI')
+                using errcode = 'check_violation';
+        end if;
+
+        perform pg_advisory_xact_lock(hashtext('recebimento:' || v_data::text));
+
+        select s.disponivel, s.motivo into v_slot
+          from public.recebimento_slots(v_data, v_tipo.id, v_origem = 'PORTAL', p_fuso) s
+         where s.hora = v_hora;
+
+        if not found then
+            raise exception 'Horário fora da grade de recebimento.' using errcode = 'check_violation';
+        end if;
+
+        if not v_slot.disponivel then
+            raise exception '%', case v_slot.motivo
+                when 'LOTADO' then
+                    'Não há vaga livre na doca nesse horário para esse veículo — todas as vagas '
+                    || 'já estão ocupadas durante a janela de descarga. Escolha outro horário.'
+                when 'LIMITE' then
+                    'As ' || v_tipo.limite_diario_portal || ' vagas diárias de ' || v_tipo.nome
+                    || ' nessa data já foram preenchidas. Escolha outro dia.'
+                when 'ANTECEDENCIA' then
+                    'O agendamento exige ' || c.antecedencia_horas
+                    || ' h de antecedência. Escolha outro horário.'
+                when 'PASSADO' then
+                    'Esse horário já passou. Escolha outro horário ou marque que o veículo já chegou.'
+                when 'BLOQUEADO' then
+                    'Não há recebimento nessa data. Escolha outro dia.'
+                else
+                    'Não há recebimento nesse dia. Escolha um dia útil.'
+            end using errcode = 'check_violation';
+        end if;
+    end if;
+
+    v_ajudantes := public.recebimento_ajudantes(v_tipo.ajudantes, v_volumes);
+
+    loop
+        v_tentativa := v_tentativa + 1;
+        v_protocolo := 'IMK-' || to_char(v_agora, 'YYYYMMDD') || '-'
+                       || (1000 + floor(random() * 9000))::int::text;
+        exit when not exists (
+            select 1 from public.recebimento_agendamento a where a.protocolo = v_protocolo
+        );
+        if v_tentativa >= 50 then
+            raise exception 'Não foi possível gerar o protocolo. Tente de novo.';
+        end if;
+    end loop;
+
+    insert into public.recebimento_agendamento (
+        protocolo, origem, fornecedor_id, fornecedor_nome, fornecedor_cnpj,
+        carro_proprio, transportadora_nome, transportadora_cnpj,
+        motorista_nome, motorista_telefone, placa,
+        tipo_veiculo_id, veiculo, duracao_min, volumes, ajudantes,
+        data, hora, status, numero_pedido, nota_fiscal,
+        criado_por, criado_por_login, chegada_em
+    ) values (
+        v_protocolo, v_origem, v_forn.id, v_nome,
+        coalesce(v_forn.cnpj,
+                 nullif(regexp_replace(coalesce(p_dados ->> 'fornecedor_cnpj', ''), '\D', '', 'g'), '')),
+        v_carro_proprio, v_transp, v_transp_cnpj,
+        v_motorista, v_telefone, v_placa,
+        v_tipo.id, v_tipo.nome, v_tipo.duracao_min, v_volumes, v_ajudantes,
+        v_data, v_hora, v_status, v_pedido, v_nf,
+        auth.uid(), v_login, case when v_status = 'PATIO' then now() end
+    ) returning id into v_id;
+
+    insert into public.recebimento_evento
+        (agendamento_id, status_de, status_para, usuario_id, usuario_login, observacao)
+    values
+        (v_id, null, v_status, auth.uid(), v_login,
+         case when v_status = 'PATIO' then 'MANUAL COM CHECK-IN IMEDIATO'
+              else v_origem end);
+
+    return jsonb_build_object(
+        'id', v_id, 'protocolo', v_protocolo, 'data', v_data,
+        'hora', to_char(v_hora, 'HH24:MI'), 'ajudantes', v_ajudantes, 'status', v_status);
+end;
+$fn$;
+
+
+
+-- ==================== ARQUIVO 31/32: 20261104003100_recebimento_restantes_portal.sql ====================
+
+-- ============================================================================
+-- 0031 - QUANTOS AGENDAMENTOS DO VEICULO AINDA CABEM NO DIA (PORTAL)
+--
+-- A 0030 limitou a CARRETA a 3 por dia no portal, contando todos os
+-- fornecedores. O portal so mostrava o texto fixo "ate 3 por dia", e o
+-- fornecedor lia isso como 3 vagas sobrando mesmo com outra carreta ja
+-- agendada no dia. A tela nao tem como contar sozinha: pela RLS o fornecedor
+-- so ve os proprios agendamentos.
+--
+-- Esta funcao devolve so o numero que sobra - nada de quem agendou nem de que
+-- horario. SECURITY DEFINER pelo mesmo motivo de recebimento_tem_vaga.
+-- Mesma contagem de recebimento_slots (0030): todos os fornecedores e os
+-- manuais, menos os cancelados.
+-- Ver docs/DECISOES.md secao 26.
+-- ============================================================================
+
+create or replace function public.recebimento_restantes_portal(
+    p_data            date,
+    p_tipo_veiculo_id smallint
+) returns int
+language plpgsql stable security definer set search_path = public
+as $fn$
+declare
+    v_limite int;
+    v_no_dia int;
+begin
+    if public.recebimento_fornecedor_atual() is null
+       and not public.recebimento_operador()
+       and not public.has_department('portaria')
+       and not public.has_department('agendamento') then
+        raise exception 'Sem permissão para consultar a agenda da doca'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    select t.limite_diario_portal into v_limite
+      from public.recebimento_tipo_veiculo t
+     where t.id = p_tipo_veiculo_id;
+
+    -- sem limite configurado: nulo, e a tela nao mostra contador
+    if v_limite is null then
+        return null;
+    end if;
+
+    select count(*) into v_no_dia
+      from public.recebimento_agendamento a
+     where a.data = p_data
+       and a.tipo_veiculo_id = p_tipo_veiculo_id
+       and a.status <> 'CANCELADO';
+
+    return greatest(v_limite - v_no_dia, 0);
+end;
+$fn$;
+
+revoke execute on function public.recebimento_restantes_portal(date, smallint) from public, anon;
+grant execute on function public.recebimento_restantes_portal(date, smallint) to authenticated;
+
+
+
+-- ==================== ARQUIVO 32/32: 20261104003200_recebimento_excluir_tipo_veiculo.sql ====================
+
+-- ============================================================================
+-- 0032 - EXCLUIR TIPO DE VEICULO
+--
+-- Ate aqui o tipo de veiculo so podia ser desativado: a FK de
+-- recebimento_agendamento.tipo_veiculo_id barrava o DELETE e nem havia grant
+-- de DELETE na tabela.
+--
+-- O agendamento ja guarda o veiculo congelado (`veiculo` = nome, mais
+-- `duracao_min` e `ajudantes`), como os *_snapshot da portaria: o historico
+-- nao depende do cadastro. Entao a FK passa a ON DELETE SET NULL - excluir o
+-- tipo solta o vinculo e o agendamento antigo continua mostrando o nome.
+--
+-- A exclusao e por funcao, nao por DELETE direto: ela recusa o veiculo que
+-- ainda tem entrega em andamento (AGENDADO, PATIO, DESCARGA). Essas entregas
+-- ainda contam no limite diario do portal (0030), que e por tipo_veiculo_id -
+-- sem o vinculo, deixariam de contar.
+-- Ver docs/DECISOES.md secao 27.
+-- ============================================================================
+
+alter table public.recebimento_agendamento
+    drop constraint if exists recebimento_agendamento_tipo_veiculo_id_fkey;
+alter table public.recebimento_agendamento
+    add constraint recebimento_agendamento_tipo_veiculo_id_fkey
+    foreign key (tipo_veiculo_id) references public.recebimento_tipo_veiculo(id)
+    on delete set null;
+
+create or replace function public.recebimento_excluir_tipo_veiculo(p_id smallint)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $fn$
+declare
+    v_nome      text;
+    v_andamento int;
+    v_historico int;
+begin
+    if not public.recebimento_admin() then
+        raise exception 'Somente o administrador do recebimento exclui veículos'
+            using errcode = 'insufficient_privilege';
+    end if;
+
+    select t.nome into v_nome
+      from public.recebimento_tipo_veiculo t
+     where t.id = p_id
+       for update;
+    if not found then
+        raise exception 'Veículo não encontrado' using errcode = 'no_data_found';
+    end if;
+
+    select count(*) filter (where a.status in ('AGENDADO', 'PATIO', 'DESCARGA')),
+           count(*)
+      into v_andamento, v_historico
+      from public.recebimento_agendamento a
+     where a.tipo_veiculo_id = p_id;
+
+    if v_andamento > 0 then
+        raise exception '% tem % % em andamento. Conclua ou cancele antes, ou desative o veículo para tirá-lo das opções.',
+            v_nome, v_andamento,
+            case when v_andamento = 1 then 'entrega' else 'entregas' end
+            using errcode = 'check_violation';
+    end if;
+
+    delete from public.recebimento_tipo_veiculo where id = p_id;
+
+    return jsonb_build_object('nome', v_nome, 'historico', v_historico);
+end;
+$fn$;
+
+revoke execute on function public.recebimento_excluir_tipo_veiculo(smallint) from public, anon;
+grant execute on function public.recebimento_excluir_tipo_veiculo(smallint) to authenticated;

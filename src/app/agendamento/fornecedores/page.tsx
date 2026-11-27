@@ -3,19 +3,19 @@ import { TelaFornecedores } from "@/components/recebimento/TelaFornecedores";
 import {
   contarFornecedores,
   listarFornecedores,
+  obterOpcoesFornecedores,
   POR_PAGINA_FORNECEDORES,
 } from "@/lib/recebimento/dados";
+import { lerFiltrosFornecedores } from "@/lib/recebimento/filtrosFornecedores";
 import { exigirDepartamento } from "@/lib/auth/sessao";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Fornecedores — Agendamento" };
 
-type Filtro = "TODOS" | "PENDENTES" | "COM_ACESSO";
-
 export default async function PaginaFornecedoresAgendamento({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; filtro?: string; p?: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const { ehAdmin } = await exigirDepartamento("agendamento");
   if (!ehAdmin) {
@@ -27,15 +27,11 @@ export default async function PaginaFornecedoresAgendamento({
     );
   }
 
-  const sp = await searchParams;
-  const busca = (sp.q ?? "").trim();
-  const filtro: Filtro =
-    sp.filtro === "PENDENTES" || sp.filtro === "COM_ACESSO" ? sp.filtro : "TODOS";
-  const pagina = Math.max(Number(sp.p) || 1, 1);
-
-  const [{ linhas, total }, totais] = await Promise.all([
-    listarFornecedores({ busca, filtro, pagina }),
+  const filtros = lerFiltrosFornecedores(await searchParams);
+  const [{ linhas, total }, totais, opcoes] = await Promise.all([
+    listarFornecedores(filtros),
     contarFornecedores(),
+    obterOpcoesFornecedores(),
   ]);
 
   return (
@@ -44,9 +40,8 @@ export default async function PaginaFornecedoresAgendamento({
       linhas={linhas}
       total={total}
       totais={totais}
-      busca={busca}
-      filtro={filtro}
-      pagina={pagina}
+      filtros={filtros}
+      opcoes={opcoes}
       porPagina={POR_PAGINA_FORNECEDORES}
     />
   );

@@ -29,7 +29,11 @@ export function AbaPilula({
       className={`${CLASSE_LINK} ${
         ativo
           ? "bg-destaque font-bold text-destaque-texto"
-          : "font-medium text-pilula-texto hover:bg-pilula-hover hover:text-texto"
+          : // No escuro a aba inativa e branca, com !important e cor literal:
+            // houve relato de texto preto no navegador do usuario mesmo com o
+            // token certo - algo de fora (extensao/modo escuro do navegador)
+            // pintava por cima.
+            "font-medium text-pilula-texto hover:bg-pilula-hover hover:text-texto dark:text-[#ffffff]!"
       }`}
     >
       {rotulo}

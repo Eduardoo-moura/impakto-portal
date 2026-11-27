@@ -51,6 +51,9 @@ export const ROTULO_STATUS: Record<StatusRecebimento, string> = {
   CANCELADO: "Cancelado",
 };
 
+/** Motivo que recebimento_expirar grava ao cancelar quem nao fez check-in. */
+export const MOTIVO_NAO_COMPARECEU = "NAO COMPARECEU";
+
 /** Cores por token - nada de cor fixa em componente. */
 export const CLASSE_STATUS: Record<StatusRecebimento, string> = {
   AGENDADO: "bg-marca-tenue text-marca-contraste",
@@ -102,6 +105,7 @@ export const ROTULO_MOTIVO_SLOT: Record<string, string> = {
   BLOQUEADO: "Sem recebimento",
   ANTECEDENCIA: "Antecedência",
   PASSADO: "Já passou",
+  LIMITE: "Limite do dia",
   LOTADO: "Lotado",
 };
 

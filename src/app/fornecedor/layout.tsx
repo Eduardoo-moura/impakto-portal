@@ -30,6 +30,7 @@ export default async function LayoutFornecedor({ children }: { children: React.R
             <AbaPilula href="/fornecedor/agendamentos" rotulo="Meus agendamentos" />
             <AbaPilula href="/fornecedor/agendar" rotulo="Novo agendamento" />
             <AbaPilula href="/fornecedor/acompanhar" rotulo="Acompanhar processo" />
+            <AbaPilula href="/fornecedor/relatorio" rotulo="Relatório" />
             <AbaPilula href="/fornecedor/duvidas" rotulo="Dúvidas" />
           </>
         }

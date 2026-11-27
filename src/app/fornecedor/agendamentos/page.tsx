@@ -9,10 +9,16 @@ import {
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Meus agendamentos — Portal do fornecedor" };
 
-export default async function PaginaPortalFornecedor() {
+export default async function PaginaPortalFornecedor({
+  searchParams,
+}: {
+  searchParams: Promise<{ data?: string }>;
+}) {
   const { fornecedor } = await exigirFornecedor();
+  const { data } = await searchParams;
+  const dataFiltro = data && /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : undefined;
   const [entregas, parametros] = await Promise.all([
-    obterEntregasDoFornecedor(fornecedor.id),
+    obterEntregasDoFornecedor(fornecedor.id, dataFiltro),
     obterParametros(),
   ]);
 
@@ -21,6 +27,7 @@ export default async function PaginaPortalFornecedor() {
       fornecedor={fornecedor}
       abertas={entregas.abertas}
       recentes={entregas.recentes}
+      dataFiltro={dataFiltro ?? null}
       regras={resumoDeParametros(parametros)}
     />
   );

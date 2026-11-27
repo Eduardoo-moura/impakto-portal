@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   buscarFornecedores,
   consultarHorarios,
+  consultarRestantesPortal,
   criarRecebimento,
   type FornecedorEscolhido,
   type RecebimentoCriado,
@@ -30,6 +31,7 @@ import {
   diaAgendavel,
   horaCurta,
   primeiraDataDoPortal,
+  restricaoPortal,
   type ResumoRegras,
 } from "@/lib/recebimento/regras";
 import {
@@ -101,6 +103,8 @@ export function FluxoAgendamento({
   const [data, setData] = useState<string | null>(null);
   const [hora, setHora] = useState<string | null>(null);
   const [slots, setSlots] = useState<SlotRecebimentoDb[] | null>(null);
+  /** Quantos do veiculo ainda cabem no dia, somando todos os fornecedores. */
+  const [restantes, setRestantes] = useState<number | null>(null);
   const [aceite, setAceite] = useState(false);
   const [criado, setCriado] = useState<RecebimentoCriado | null>(null);
   /** Forca nova consulta da grade (a vaga acabou durante a revisao). */
@@ -144,6 +148,8 @@ export function FluxoAgendamento({
   const tipo = tipos.find((t) => t.id === form.tipoVeiculoId);
   const volumes = Number(form.volumes) || 0;
   const ajud = ajudantesPara(tipo, volumes, config);
+  // horario fixo e limite diario so valem no portal; a casa agenda livre
+  const restricao = interno ? null : restricaoPortal(tipo);
 
   const alterar = <K extends keyof typeof VAZIO>(campo: K, valor: (typeof VAZIO)[K]) =>
     setForm((f) => ({ ...f, [campo]: valor }));
@@ -152,12 +158,21 @@ export function FluxoAgendamento({
   // carreta (6.6)
   useEffect(() => {
     setHora(null);
+    setRestantes(null);
     if (!data || !form.tipoVeiculoId) {
       setSlots(null);
       return;
     }
     let vivo = true;
     setSlots(null);
+    // contador e informativo: se falhar, so nao aparece - quem barra e a grade
+    if (!interno && tipos.find((t) => t.id === form.tipoVeiculoId)?.limite_diario_portal) {
+      consultarRestantesPortal(data, form.tipoVeiculoId)
+        .then((r) => {
+          if (vivo && r.ok) setRestantes(r.dados ?? null);
+        })
+        .catch(() => undefined);
+    }
     consultarHorarios(data, form.tipoVeiculoId, !interno)
       .then((r) => {
         if (!vivo) return;
@@ -173,7 +188,7 @@ export function FluxoAgendamento({
     return () => {
       vivo = false;
     };
-  }, [data, form.tipoVeiculoId, consulta, interno]);
+  }, [data, form.tipoVeiculoId, consulta, interno, tipos]);
 
   const validar = (p: number): string | null => {
     if (p === 1) {
@@ -497,6 +512,7 @@ export function FluxoAgendamento({
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {tipos.map((t) => {
                   const ativo = t.id === form.tipoVeiculoId;
+                  const restricaoTipo = interno ? null : restricaoPortal(t);
                   return (
                     <button
                       key={t.id}
@@ -516,6 +532,11 @@ export function FluxoAgendamento({
                           ? `${t.duracao_min / 60} h`
                           : `${Math.floor(t.duracao_min / 60)} h ${t.duracao_min % 60}`}
                       </span>
+                      {restricaoTipo ? (
+                        <span className="mt-1 block text-xs font-semibold text-atencao-texto first-letter:uppercase">
+                          {restricaoTipo}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -629,6 +650,26 @@ export function FluxoAgendamento({
                     );
                   })}
                 </div>
+              ) : null}
+              {restricao ? (
+                <p className="mt-2 text-sm font-semibold text-atencao-texto">
+                  {/* com o saldo do dia em maos, ele substitui o "ate N por dia":
+                      o numero fixo fazia o fornecedor achar que o limite era so dele */}
+                  {tipo?.nome}:{" "}
+                  {data && restantes !== null && tipo?.limite_diario_portal
+                    ? [
+                        tipo.hora_portal ? `somente às ${horaCurta(tipo.hora_portal)}` : null,
+                        restantes === 0
+                          ? `as ${tipo.limite_diario_portal} vagas deste dia já foram preenchidas`
+                          : `${restantes === 1 ? "resta 1 vaga" : `restam ${restantes} vagas`} de ${
+                              tipo.limite_diario_portal
+                            } neste dia`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : restricao}
+                  .
+                </p>
               ) : null}
               {slots && slots.length > 0 && slots.every((s) => !s.disponivel) ? (
                 <p className="mt-2 text-sm text-texto-suave">

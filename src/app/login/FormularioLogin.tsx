@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState, type AnimationEvent } from "react";
 import { useFormStatus } from "react-dom";
 import { entrar, entrarFornecedor, type EstadoFormulario } from "@/lib/auth/acoes";
 import { aplicarMascaraCnpj, MAX_CNPJ_FORMATADO } from "@/lib/recebimento/documento";
@@ -21,6 +21,54 @@ function BotaoEntrar() {
 }
 
 /**
+ * Depois da troca de aba, o formulario abre vazio e fica vazio.
+ *
+ * As duas portas tem usuario + senha no mesmo endereco, entao o gerenciador de
+ * senhas preenche a credencial salva de uma na outra (o CNPJ cai no campo
+ * Usuario, e vice-versa), e faz isso quando quer - nao logo ao aparecer. Por
+ * isso nao ha prazo: tudo o que entrar no formulario sem a pessoa ter mexido
+ * nele e apagado. Duas pistas pegam o preenchimento: o evento `input` sem
+ * tecla antes e a animacao `autopreenchimento` (globals.css), que e a unica
+ * que ve a senha - o valor dela fica oculto ao JavaScript ate a interacao.
+ *
+ * Tecla, colagem ou clique no formulario encerram a limpeza: o que a pessoa
+ * escreveu, ou a sugestao que ela mesma escolheu na lista do navegador, fica.
+ * Na abertura da pagina nao limpa: ali o preenchimento e o que se quer.
+ */
+function useLimparAutopreenchimento(ativo: boolean, limparControlados?: () => void) {
+  const formulario = useRef<HTMLFormElement>(null);
+  const mexeu = useRef(false);
+  const limparExtra = useRef(limparControlados);
+  limparExtra.current = limparControlados;
+
+  const limpar = () => {
+    if (!ativo || mexeu.current) return;
+    formulario.current?.reset();
+    limparExtra.current?.();
+  };
+
+  useEffect(() => {
+    if (!ativo) return;
+    formulario.current?.reset();
+    limparExtra.current?.();
+  }, [ativo]);
+
+  const marcar = () => {
+    mexeu.current = true;
+  };
+  return {
+    ref: formulario,
+    onKeyDown: marcar,
+    onPaste: marcar,
+    onPointerDown: marcar,
+    onInput: limpar,
+    onAnimationStart: (e: AnimationEvent) => {
+      if (e.animationName === "autopreenchimento") limpar();
+    },
+  };
+}
+
+/**
  * Duas portas no mesmo cartao. Controle segmentado no formato das abas da
  * barra (trilho + pilula em destaque), para nao inventar componente novo.
  * Cada porta tem a sua Server Action: um usuario interno nunca autentica pela
@@ -34,13 +82,19 @@ export function FormularioLogin({
   tipoInicial?: TipoLogin;
 }) {
   const [tipo, setTipo] = useState<TipoLogin>(tipoInicial);
+  /** Ja houve troca de aba: dali em diante o autopreenchimento e apagado. */
+  const [trocou, setTrocou] = useState(false);
 
   const opcao = (valor: TipoLogin, rotulo: string) => (
     <button
       type="button"
       role="tab"
       aria-selected={tipo === valor}
-      onClick={() => setTipo(valor)}
+      onClick={() => {
+        if (valor === tipo) return;
+        setTipo(valor);
+        setTrocou(true);
+      }}
       className={`flex-1 rounded-full px-3 py-1.5 text-sm transition-colors ${
         tipo === valor
           ? "bg-destaque font-bold text-destaque-texto"
@@ -60,19 +114,20 @@ export function FormularioLogin({
 
       {/* key: trocar de aba remonta o formulario e limpa o erro da outra porta */}
       {tipo === "usuario" ? (
-        <FormularioUsuario key="usuario" proximo={proximo} />
+        <FormularioUsuario key="usuario" proximo={proximo} limpar={trocou} />
       ) : (
-        <FormularioFornecedor key="fornecedor" />
+        <FormularioFornecedor key="fornecedor" limpar={trocou} />
       )}
     </div>
   );
 }
 
-function FormularioUsuario({ proximo }: { proximo: string }) {
+function FormularioUsuario({ proximo, limpar }: { proximo: string; limpar: boolean }) {
   const [estado, acao] = useActionState<EstadoFormulario, FormData>(entrar, {});
+  const limpeza = useLimparAutopreenchimento(limpar);
 
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form action={acao} className="flex flex-col gap-4" {...limpeza}>
       <input type="hidden" name="proximo" value={proximo} />
 
       {/* Sem caixa alta: aqui tambem se digita e-mail, e e-mail em maiusculas
@@ -113,12 +168,14 @@ function FormularioUsuario({ proximo }: { proximo: string }) {
   );
 }
 
-function FormularioFornecedor() {
+function FormularioFornecedor({ limpar }: { limpar: boolean }) {
   const [estado, acao] = useActionState<EstadoFormulario, FormData>(entrarFornecedor, {});
   const [cnpj, setCnpj] = useState("");
+  // o CNPJ e controlado: o reset() do formulario sozinho nao o zera
+  const limpeza = useLimparAutopreenchimento(limpar, () => setCnpj(""));
 
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form action={acao} className="flex flex-col gap-4" {...limpeza}>
       <Campo
         rotulo="CNPJ"
         name="cnpj"
